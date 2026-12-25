@@ -1,6 +1,7 @@
 """Algorithms 1–3. Only counts and admitted audit rows can consume labels."""
 from dataclasses import dataclass, field
 from decimal import Decimal
+from itertools import product
 import numpy as np
 from .scoring import CLASSES, FIN, canonical, grade
 
@@ -55,42 +56,57 @@ def tie_keys(N):
 
 def priority(x, gamma=.05, order="bonus", indexed=False):
     tie = np.arange(x.N) if indexed else tie_keys(x.N)
-    values = {"bonus": np.round(x.s[:, -1]+gamma*x.e, 12), "s2": x.s[:, -1],
+    values = {"bonus": np.round(x.s[:, -1]+gamma*x.e, 12), "late": x.s[:, -1],
               "s1": x.s[:, 0], "ascending": -x.s[:, -1], "random": np.zeros(x.N)}
     return np.lexsort((tie, -values[order]))
 
 
 class Grid:
-    """M=3 extension shares t1 between the first two routes."""
-    def __init__(self, x, early=15, late=21, order="cost", equiv="sound"):
+    """Independent switching cutoffs followed by a monotone late cutoff."""
+    def __init__(self, x, sizes=None, order="cost", equiv="sound"):
         self.x = x
-        self.t1 = np.r_[np.unique(np.quantile(x.s[:, 0], np.linspace(0, 1, early),
-                                              method="linear")), np.inf]
-        self.t2 = np.r_[np.linspace(0, 1, late), np.inf]
-        t, u = np.repeat(self.t1, len(self.t2)), np.tile(self.t2, len(self.t1))
-        p = (x.s[:, 0] >= t[:, None]).mean(axis=1)
-        cost = np.round(1+(1-p)*(10+100*np.minimum(1, u)), 12)
-        if order == "random":
-            idx = np.r_[np.random.default_rng(2026).permutation(len(t)-1), len(t)-1]
-        else:
-            key = {"cost": cost, "diagonal": t+u, "row": np.zeros_like(t)}[order]
-            idx = np.lexsort((u, t, key))
-        self.t, self.u = t[idx], u[idx]
-        self.position = np.argsort(idx).reshape(len(self.t1), -1)
-        self.A = ((x.s[:, -1] >= self.u[:, None])*x.M).astype(np.int8)
-        before = x.s[:, :-1].max(axis=1)
-        self.need = (before < self.t[:, None]) & np.isfinite(self.u[:, None])
+        sizes = sizes or ((13, 9, 9) if x.M == 3 else (16, 22))
+        self.tracks = int(np.prod(sizes[:-1]))
+        axes = []
+        for j, m in enumerate(sizes):
+            levels = np.linspace(0, 1, m-1)
+            axis = levels if j == x.M-1 else np.unique(np.quantile(x.s[:, j], levels, method="linear"))
+            axes.append(np.r_[axis, np.inf])
+        self.shape = tuple(map(len, axes))
+        cuts = np.array(list(product(*axes)))
+        # 1 + (1-p1) * (10 + (1-p2) * (100 + 1000*phi(t3))).
+        cost = 10**x.M * np.minimum(1, cuts[:, -1])
+        cost += 10**(x.M-1)
         for j in reversed(range(x.M-1)):
-            self.A[x.s[:, j] >= self.t[:, None]] = j+1
-        self.L = x.loss[np.arange(x.N), self.A].astype(np.int8, copy=False)
+            below = np.searchsorted(np.sort(x.s[:, j]), cuts[:, j])/x.N
+            cost = 10**j + below*cost
+        if order == "random":
+            idx = np.r_[np.random.default_rng(2026).permutation(len(cuts)-1), len(cuts)-1]
+        else:
+            key = {"cost": cost.round(12), "diagonal": cuts.sum(axis=1),
+                   "row": np.zeros(len(cuts))}[order]
+            idx = np.lexsort((*cuts.T[::-1], key))
+        self.cuts = cuts[idx]
+        self.t, self.u = self.cuts[:, 0], self.cuts[:, -1]
+        self.position = np.argsort(idx).reshape(-1, self.shape[-1])
         self.keys = x.equivalence(equiv)
         self.tables = None
+
+    def actions(self, k, rows, x=None):
+        x = self.x if x is None else x
+        a = np.where(x.s[rows, -1] >= self.u[k], x.M, 0).astype(np.int8)
+        for j in reversed(range(x.M-1)):
+            a = np.where(x.s[rows, j] >= self.cuts[k, j], j+1, a)
+        return a
+
+    def losses(self, rows):
+        return self.x.loss[rows, self.actions(np.arange(len(self.t))[:, None], rows)]
 
     def joint_tables(self):
         if self.tables is None:
             x = self.x
-            if x.M != 2 or x.task not in CLASSES or x.g.shape[1] != 3:
-                raise ValueError("Joint requires a two-route discrete classification batch")
+            if x.task not in CLASSES or x.g.shape[1] != 3:
+                raise ValueError("Joint requires a discrete classification batch")
             self.tables = np.zeros((len(CLASSES[x.task]), *x.loss.shape), dtype=np.int8)
             for k, y in enumerate(CLASSES[x.task]):
                 for i, pred in enumerate(x.pred):
@@ -99,7 +115,11 @@ class Grid:
         return self.tables
 
     def counts(self, S):
-        return self.L[:, S, :].sum(axis=1, dtype=np.int32)
+        # Stream the audit only. No policy-by-batch loss table.
+        counts = np.zeros((len(self.t), self.x.g.shape[1]), np.int32)
+        for start in range(0, len(S), 64):
+            counts += self.losses(S[start:start+64]).sum(axis=1, dtype=np.int32)
+        return counts
 
 
 @dataclass
@@ -122,7 +142,7 @@ def membership(N, S):
     return mask
 
 
-def scan(x, S, queries, rank, balance, q):
+def scan(x, S, rank, balance, q):
     """Replay S in order. Querying a prefix balance never changes that balance."""
     audited = S[np.argsort(rank[S])]
     ledger = np.empty((len(audited)+1, len(balance)), dtype=np.int64)
@@ -131,12 +151,13 @@ def scan(x, S, queries, rank, balance, q):
         ledger[j+1] = ledger[j]
         if (ledger[j] >= x.g[h]).all():
             ledger[j+1] -= x.loss[h, q]
-    index = np.searchsorted(rank[audited], rank[queries])
-    return (ledger[index] >= x.g[queries]).all(axis=1), ledger[-1]
+    # Only a nonzero debit changes the answer to a later query.
+    changed = (ledger[1:] != ledger[:-1]).any(axis=1)
+    return rank[audited[changed]], ledger[np.r_[True, changed]]
 
 
 class Window:
-    """Cache complete windows even when Pass 1 stops early. No query gold is read."""
+    """Walk feasible policies until the first conflict, defer or unanimous stop."""
     def __init__(self, grid, S, b=None, *, counts=None, reserve=0, q=None, gamma=.05,
                  order="bonus", tight=False, split="shared", bypass=False):
         self.grid = grid
@@ -151,44 +172,58 @@ class Window:
         self.C = grid.counts(self.S) if counts is None else counts
         cap = b//2 if split == "half" else b
         self.F = F = np.flatnonzero((self.C <= cap).all(axis=1))
-        act = self.act = grid.A[np.ix_(F, I)]
-        slack = cap-self.C[F]
-        clear = np.ones_like(act, bool)
-        maxima = grid.joint_tables().max(axis=0) if tight else None
-        for r in range(len(cap)):
-            need = x.g[I, r] if maxima is None else maxima[I, act, r]
-            clear &= slack[:, r, None] >= need
-        clear |= act == 0
-        self.end = end = np.zeros(len(I), int) if bypass else clear.argmax(axis=0)
-        self.d = F[end]
-        self.last = act[end, np.arange(len(I))]
-        self.first = first = grid.keys[I, act[0]]
-        bad = (act != 0) & (grid.keys[I, act] != first)
-        conflict = np.where(bad.any(axis=0), bad.argmax(axis=0), len(F))
-        self.agree = conflict > end
+        self.slack = cap-self.C[F]
+        self.maxima = grid.joint_tables().max(axis=0) if tight else None
+        self.called = audited.copy()
+        self.first = grid.keys[I, grid.actions(F[0], I)]
+        self.agree = np.ones(len(I), bool)
+        self.end = np.zeros(len(I), int)
+        self.last = np.zeros(len(I), np.int8)
+        self._walk(np.arange(len(I)), bypass=bypass)
         self.p1 = np.zeros(x.N, np.int8)
         self.p1[I] = np.where(self.agree, self.last, 0)
-        visited = np.minimum(conflict, end)
-        needs = grid.need[np.ix_(F, I)]
-        self.called = audited.copy()
-        self.called[I] = needs.any(axis=0) & (needs.argmax(axis=0) <= visited)
         self.z = np.zeros(len(I), np.int8)
-        self.pools = set()
+        self.pools = {}
         self.base = None
+
+    def _walk(self, pending, *, rebuild=False, bypass=False):
+        x = self.x
+        for pos, k in enumerate(self.F):
+            if not len(pending):
+                break
+            rows = self.I[pending]
+            a = self.grid.actions(k, rows)
+            need = x.g[rows] if self.maxima is None else self.maxima[rows, a]
+            stop = (a == 0) | (need <= self.slack[pos]).all(axis=1) | bypass
+            if not rebuild:
+                self.called[rows] |= np.isfinite(self.grid.u[k]) & ((a == x.M) | (a == 0))
+                conflict = (a != 0) & (self.grid.keys[rows, a] != self.first[pending])
+                self.agree[pending[conflict]] = False
+                stop |= conflict
+            self.end[pending[stop]] = pos
+            self.last[pending[stop]] = a[stop]
+            pending = pending[~stop]
+        self.d = self.F[self.end]
+
+    def widths(self):
+        # Reopen conflicting prefixes only for Joint or the window diagnostic.
+        self._walk(np.flatnonzero(~self.agree), rebuild=True)
+        return self.end+1
 
     def _scan(self, choose):
         for d in np.unique(self.d[choose]):
-            if d in self.pools:
-                continue
-            self.pools.add(d)
-            # Also cache rejected-prefix items for Algorithm 2. No extra balance debit.
-            group = np.flatnonzero((self.d == d) & (self.last == 0))
+            group = np.flatnonzero(choose & (self.d == d))
             cost = self.C[d]
             residual = {"shared": self.b-cost, "half": self.b-self.b//2,
                         "separate": self.b}[self.split]
-            deferred = self.S[self.grid.A[d, self.S] == 0]
-            yes, _ = scan(self.x, deferred, self.I[group], self.rank,
-                          np.maximum(0, residual-self.reserve), self.q)
+            if d not in self.pools:
+                deferred = self.S[self.grid.actions(d, self.S) == 0]
+                self.pools[d] = scan(self.x, deferred, self.rank,
+                                     np.maximum(0, residual-self.reserve), self.q)
+            ranks, ledger = self.pools[d]
+            rows = self.I[group]
+            before = ledger[np.searchsorted(ranks, self.rank[rows])]
+            yes = (before >= self.x.g[rows]).all(axis=1)
             self.z[group[yes]] = self.q
 
     def pass1(self):
@@ -214,19 +249,23 @@ class Window:
         if x.task not in CLASSES:
             return base
         unresolved = base.action[self.I] == 0
+        self.widths()
         self._scan(unresolved & (self.last == 0))
         J = np.flatnonzero(unresolved)
         I = self.I[J]
         allowed = np.ones((len(J), x.M), bool)
-        act = self.act[:, J]
         for table in self.grid.joint_tables():
-            feasible = np.ones_like(act, bool)
-            for r in range(len(self.b)):
-                feasible &= table[I, act, r] <= (self.b[r]-self.C[self.F, r])[:, None]
-            # Closer always qualifies. No winner after the closer can matter.
-            win = act[feasible.argmax(axis=0), np.arange(len(J))]
-            z = np.where(win == 0, self.z[J], win)
-            allowed &= (table[I, 1:] <= table[I, z][:, None]).all(axis=2)
+            pending = np.arange(len(I))
+            for pos, k in enumerate(self.F):
+                if not len(pending):
+                    break
+                rows = I[pending]
+                a = self.grid.actions(k, rows)
+                win = (table[rows, a] <= self.slack[pos]).all(axis=1)
+                idx = pending[win]
+                z = np.where(a[win] == 0, self.z[J[idx]], a[win])
+                allowed[idx] &= (table[I[idx], 1:] <= table[I[idx], z][:, None]).all(axis=2)
+                pending = pending[~win]
         out = Decision(base.action.copy(), base.called.copy(), self.p1, self.end+1)
         out.action[I] = np.where(allowed.any(axis=1), allowed.argmax(axis=1)+1, 0)
         out.called[I] = True
@@ -275,7 +314,7 @@ def relay(x, S, phases, *, b, alpha=.15, credit=1., prefix=False):
             early_actions = np.where(audit, 0, action)
     action[audit] = 0
     return Decision(action, called, p1=early_actions, spent=spent, trip=bool(tripped),
-                    info={"credit": credit})
+                    info={"credit": credit, "alpha": alpha})
 
 
 def phased(x, S, mode="CB", b=None, *, floor=.8, rho=.7, alpha=.15, credit=None, gamma=.05):
@@ -290,3 +329,13 @@ def phased(x, S, mode="CB", b=None, *, floor=.8, rho=.7, alpha=.15, credit=None,
         credit = 1.70 if mode == "Q" else 1.
     return relay(x, S, [(1, early, None, mode != "Phased"), (x.M, late, None, mode == "Q")],
                  b=b, credit=credit, alpha=alpha)
+
+
+def route(x, S, method="CLEAR", u=CAPS):
+    """One audit. Action 0 = review, 1..M = model route. S is zero-based."""
+    b = budget(len(S), u)
+    if method in ("CLEAR-Phased", "CLEAR-CB", "CLEAR-Q"):
+        return phased(x, S, method.split("-")[1], b=b)
+    w = Window(Grid(x), S, b, tight=method == "Tight")
+    return {"CLEAR": w.pass2, "CLEAR-1": w.pass1, "CLEAR+Joint": w.joint,
+            "Tight": w.pass2}[method]()

@@ -1,21 +1,17 @@
 """Paper table projections. Missing runs never contribute zero to a macro average."""
+from collections import defaultdict
 import csv
 import io
 import json
 from pathlib import Path
 import numpy as np
 from src.baselines import OURS, METHODS, power
-from src.cache import pin, load
+from tools.cache import save, load
 from src.scoring import TASKS
+from src.core import budget
 from diagnostics import bootstrap, significance
 from suites import ABL, BACKBONE, CORE, FOUR, CAP_GRID, HYP, ORDER
 
-TABLES = """main_exp backbone_exp abl_clear idea_exp all risk app_budget_use app_loo_check
-app_frontier app_backbone_full stage_acc app_kappa app_eonly_oracle app_tail app_m3_ood
-app_shift cpu_mono cpu_nonmono_baselines cpu_window app_audit_frac cpu_batch_n cpu_order
-app_compute cpu_grid_equiv cpu_calib cpu_shift_noise app_hyp_full cpu_joint_attr app_cost
-app_calib app_signif app_signif_swap app_signif_abl app_prompt app_human""".split()
-FIGURES = ("rq1_grid", "abl_cb", "mech_panels")
 TASK = list(TASKS)
 DISPLAY = ["FinQA", "FinB.", "Hotp.", "SST-2", "AG N."]
 TBD = "TBD"
@@ -37,7 +33,8 @@ def mean(records, key):
 def aggregate(records):
     return {"Saved": pct(mean(records, "saved")), "E/A/B": risk(mean(records, "risk")),
             "Ov.": sum(r["over"] for r in records), "P(ex.)": pct(mean(records, "exceed")),
-            "Skip2": pct(mean(records, "skip")), "Tok.": pct(mean(records, "tok")),
+            "Skip2": pct(mean(records, "skip2")),
+            "SkipLate": pct(mean(records, "skip")), "Tok.": pct(mean(records, "tok")),
             "Rev.": pct(mean(records, "rev")) if records[0].get("rev") is not None else "—"}
 
 
@@ -63,22 +60,24 @@ def tex(rows):
     return "\n".join(body)+"\n"
 
 
-def serialize(x):
-    if isinstance(x, np.generic):
-        return x.item()
-    raise TypeError(repr(x))
-
-
 class Report:
     def __init__(self, root, reps):
-        self.root = root
         self.reps = reps
         self.runs = {tuple(f.stem.split("__")): json.loads(f.read_text(encoding="utf-8"))
                      for f in sorted((root/"runs").glob("*.json"))}
-        self.tables = {name: [] for name in TABLES}
-        self.fig = {name: [] for name in FIGURES}
-        self.settings = json.loads((root/"settings.json").read_text(encoding="utf-8"))
-        self.data = self.settings.get("data_dir")
+        for name, run in self.runs.items():
+            for key, entry in run.items():
+                if not isinstance(entry, dict) or "methods" not in entry:
+                    continue
+                meta = entry["meta"]
+                revisions = sum(m["changed"] for m in entry["methods"].values())
+                gain = sum(v[3] for k, v in meta.get("attr", {}).items()
+                           if k in ("SST-2", "World↔Sci", "Biz↔Sport"))
+                if meta.get("dom") or revisions or gain or run.get("mono", {}).get("Rev.2"):
+                    raise ValueError(f"Protocol violation in {name}/{key}, inspect the raw run")
+        self.tables = defaultdict(list)
+        self.fig = defaultdict(list)
+        self.data = json.loads((root/"settings.json").read_text(encoding="utf-8"))["data_dir"]
 
     def group(self, suite, pair="Primary", tasks=TASK):
         rows = [self.runs.get((suite, t, pair)) for t in tasks]
@@ -111,15 +110,17 @@ class Report:
         group = self.group("main") or self.group("baseline")
         if not group:
             return
-        methods = [m for m in METHODS if m in group[0]["C"]["methods"]]
+        methods = [m for m in (*METHODS, "CLEAR-Phased") if m in group[0]["C"]["methods"]]
         data = {m: self.get(group, "C", m) for m in methods}
         boot = bootstrap([np.column_stack([data[m][i]["items"] for m in methods])
                           for i in range(5)], self.reps)
-        T["tail_by_task"] = []
         for j, (m, rows) in enumerate(data.items()):
             a = aggregate(rows)
             primary = dict(a)
-            primary["Over"] = primary.pop("Ov.")
+            primary["Over"] = primary.pop("P(ex.)")
+            high = self.get(group, "20", m)
+            primary["Saved20"] = pct(mean(high, "saved"))
+            primary["Over20"] = pct(mean(high, "exceed"))
             T["main_exp"].append(dict(Method=m, **columns(rows), **primary))
             lo, hi = 100*np.quantile(boot[:, j], [.025, .975])
             for panel, keys in (("QA", DISPLAY[:3]), ("Cls", DISPLAY[3:])):
@@ -152,7 +153,7 @@ class Report:
             T["app_prompt"].append(dict(Prompt="P0", **aggregate(data["CLEAR"])))
             for variant in ["P1", "P2"]:
                 group = self.group("prompt", variant)
-                T["app_prompt"].append(dict(Prompt=variant, **(aggregate(self.get(group, "C"))
+                T["app_prompt"].append(dict(Prompt=variant, **(aggregate(self.get(group, "C", "CLEAR"))
                     if group else {k: TBD for k in aggregate(data["CLEAR"])})))
 
     def cost(self, data):
@@ -160,20 +161,23 @@ class Report:
         meta = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         batches = [load(self.data, t) for t in TASK]
         rates = meta.get("prices_per_million", {}).get("terra")
-        for m in ("Stage 1 only", "Stage 2 only", "Late scan", "CLEAR", "CLEAR-CB"):
+        for m in ("Stage 1 only", "Stage 2 only", "Stage 3 only", "Late scan", "CLEAR", "CLEAR-CB"):
             rows = data[m]
             total, remote, sampling, latency = [], [], [], []
             for t, r, x in zip(TASK, rows, batches):
                 calls = np.array(r["calls"])
                 key = t+"/terra"
-                main = calls[:, None]*x.tok[:, 1]
-                total.append((main+x.tok[:, 0]*(m not in ("Stage 2 only", "Late scan"))).mean(axis=0))
+                main = calls[:, None]*x.tok[:, -1]
+                early = x.tok[:, 0] if m in ("Stage 1 only", "CLEAR", "CLEAR-CB") else 0
+                middle = x.tok[:, 1] if m in ("Stage 2 only", "CLEAR") else 0
+                total.append((main+early+middle).mean(axis=0))
                 remote.append(main.mean(axis=0))
                 if key in meta.get("sampling", {}):
                     sampling.append((main+calls[:, None]*np.array(meta["sampling"][key])).mean(axis=0))
                 serial = meta.get("serial_ms", {})
-                if m in ("Stage 1 only", "Stage 2 only"):
-                    measurements = serial.get(t+("/qwen" if m == "Stage 1 only" else "/terra"), [])
+                if m.startswith("Stage "):
+                    role = {"Stage 1 only": "qwen", "Stage 2 only": "qwen27", "Stage 3 only": "terra"}[m]
+                    measurements = serial.get(t+"/"+role, [])
                     if len(measurements) >= 64:
                         latency.extend(measurements)
             def dollars(arr):
@@ -208,7 +212,7 @@ class Report:
                 self.tables["app_backbone_full"].append(dict(Pair=pair, Method=m, Mean=a["Saved"], **a))
                 if m in CORE:
                     self.tables["backbone_exp"].append({"Pair": pair, "Method": m, **columns(rows),
-                        "Mean": a["Saved"], "Ov.": a["Ov."], "P(ex.)": a["P(ex.)"]})
+                        "Mean": a["Saved"], "Ov.": a["Ov."], "Over": a["P(ex.)"]})
                 if pair != "Primary" and m in CORE[:2]:
                     family.append((pair+" "+m, rows, self.get(group, "C", "Late scan")))
         if len(family) == 4:
@@ -233,10 +237,9 @@ class Report:
     def diagnostics(self):
         T = self.tables
         group = self.group("diagnostics")
-        T["power"] = [dict(Task=t, **power(*TASKS[t])) for t in TASK]
+        T["power"] = [dict(Task=t, **power(*TASKS[t], tracks)) for tracks in (117, 16) for t in TASK]
         if not group:
             return
-        T["power_actual"] = []
         changes, quality, eonly, oracle = [], [], [], []
         for task, row in zip(TASK, group):
             T["power_actual"].append(dict(Task=task, **row["power"]))
@@ -252,7 +255,7 @@ class Report:
                 "Effective": risk(b/(n+1)), "Cl.": risk(S["spent"]/b), "Cb.": risk(cb["spent"]/b)})
             T["app_loo_check"].append({"Task": task, "LOO": N-n, "Total": S["total"],
                 "Dom.": S["dom"], "P1 rev.": base["changed"], "Bud.": S["within"],
-                "Rev.1": row["mono"]["Rev.1"], "Rev.2": row["mono"]["Rev.2"]})
+                "Rev.1": row["mono"]["Rev.1"], "Rev.middle": row["mono"]["Rev.middle"], "Rev.2": row["mono"]["Rev.2"]})
             count, chg, revoked = S["changes"]
             changes.append([p, base["rev"], chg/max(count, 1), revoked/max(count, 1)])
             med, hi, end = base["width"]
@@ -283,7 +286,9 @@ class Report:
             T["stage_acc"].append({"Task": t, "S1 Acc": round(qual["A1"], 1),
                 "S2 Acc": round(qual["A2"], 1), "S1 E/A/B": risk(stage[0]), "S2 E/A/B": risk(stage[1]),
                 "S1 ECE": round(qual["E1"], 1), "S2 ECE": round(qual["E2"], 1),
-                "ΔAcc": round(qual["A2"]-qual["A1"], 2)})
+                "S3 Acc": round(qual["A3"], 1), "S3 ECE": round(qual["E3"], 1),
+                "S3 E/A/B": risk(stage[2]), "ΔAcc": round(qual["A2"]-qual["A1"], 2),
+                "ΔAcc31": round(qual["A3"]-qual["A1"], 2)})
         for m in CORE:
             rows = self.get(group, "C", m)
             T["app_eonly_oracle"].append({"Panel": "b", "Method": m,
@@ -331,6 +336,8 @@ class Report:
                             Saved=a["Saved"]))
                         continue
                     record = dict(Setting=key, Method=m, **a)
+                    if suite == "fraction":
+                        record["AB_breaches"] = sum(r["ab_breaches"] for r in rows)
                     if suite == "nonmono":
                         record["Penalty"] = {"Det.-Stab.": "worst-case 1 (proxy only)",
                             "Empirical grid": "0 (uncorrected)", "CLEAR": "0 (LOO)",
@@ -354,13 +361,15 @@ class Report:
         group = self.group("batch", tasks=["FinQA", "AGNews"])
         if group:
             for key in sorted(group[0], key=int):
-                T["cpu_batch_n"].append({"N": int(key), "n": int(key)//10, **{
+                n = int(key)//10
+                T["cpu_batch_n"].append({"N": int(key), "n": n, "b": str(budget(n).tolist()),
+                                         "Effective_A": round(100*budget(n)[1]/(n+1), 2), **{
                     m: pct(mean(self.get(group, key, m), "saved")) for m in CORE[:2]}})
         group = self.group("compute", tasks=["AGNews"])
         if group:
             for key in sorted(group[0], key=int):
                 r = group[0][key]
-                T["app_compute"].append({"Kmax": int(key), "K": r["K"], "Sav.": round(r["Saved"], 1),
+                T["app_compute"].append({"Kmax": int(key), "Scale": round(int(key)/175, 2), "K": r["K"], "Sav.": round(r["Saved"], 1),
                     "Cal": round(r["Cal"], 3), "+J": round(r["Joint"], 3), "MB": round(r["MB"], 3),
                     "Casc": round(r["Casc"], 3), "Build": round(r["build_ms"], 3)})
         group = self.group("synthetic", tasks=["Synthetic"])
@@ -374,7 +383,7 @@ class Report:
                     self.fig["mech_panels"].append(dict(Panel="a", kappa=float(key), Method=m,
                                                          Saved=100*r["saved"]))
         for suite, task, pair, key, title in (
-                ("m3", "FinQA", "M3", "M", "M3 FinQA"), ("m3", "SST-2", "M3", "M", "M3 SST-2"),
+                *(("m3", t, "Primary", "M", "M3 "+t) for t in TASK),
                 ("transfer", "FinQA", "Primary", "external", "OOD FinQA→FinB."),
                 ("diagnostics", "FinanceBench", "Primary", "C", "In-domain FinB.")):
             group = self.group(suite, pair, [task])
@@ -384,22 +393,41 @@ class Report:
                 T["app_m3_ood"].append({"Setting": title, "Saved": pct(d["saved"]),
                     "Final": pct(d["final"]), "E/A/B": risk(d["risk"]), "Skip": pct(d["skip"]),
                     "LOO": r["meta"].get("dom", "—")})
+        # Always export partial runs, including single tasks and individual sweeps.
         for (suite, task, pair), data in self.runs.items():
-            if suite == "streams" or (suite == "nonmono" and "boot1000" in data):
-                for k, v in data.items():
-                    if suite == "nonmono" and k != "boot1000":
-                        continue
-                    for m, r in v["methods"].items():
-                        T.setdefault("stream_detail", []).append(dict(Task=task, Stream=k,
-                            Method=m, Draws=r["draws"], **aggregate([r])))
-        # Retain useful per-task rows even for explicitly partial runs.
-        for (suite, task, pair), data in self.runs.items():
-            if suite not in ("main", "baseline", "backbone", "ablation"):
+            if suite == "compute":
                 continue
-            for k, v in data.items():
-                for m, r in v["methods"].items():
-                    T.setdefault("per_task", []).append(dict(Task=task, Pair=pair, Suite=suite,
-                        Setting=k, Method=m, SD=pct(r["sd"]), Draws=r["draws"], **aggregate([r])))
+            for setting, entry in data.items():
+                if not isinstance(entry, dict) or "methods" not in entry:
+                    continue
+                methods, meta = entry["methods"], entry["meta"]
+                tag = dict(Task=task, Pair=pair, Suite=suite, Setting=setting)
+                if suite == "streams" or (suite == "nonmono" and setting == "boot1000"):
+                    for m, r in methods.items():
+                        T["stream_detail"].append(dict(Task=task, Stream=setting, Method=m,
+                                                       Draws=r["draws"], **aggregate([r])))
+                if "dom" in meta:
+                    clear = methods["CLEAR"]
+                    # The rounded cap induces exactly the same integer budget.
+                    T["headroom"].append(dict(**tag, N=meta["N"], n=meta["n"],
+                        Saved=pct(clear["saved"]), Oracle=pct(meta["oracle"]),
+                        Conservatism_pp=round(100*(meta["oracle"]-clear["saved"]), 3),
+                        Rounding_pp=0, LOO=meta["total"], Dom=meta["dom"],
+                        BudgetOK=meta["within"], Revisions=clear["changed"],
+                        Slack_pp=risk(np.array(meta["b"])/(meta["n"]+1)-clear["risk"])))
+                cis = {}
+                if "items" in next(iter(methods.values())):
+                    items = np.column_stack([r["items"] for r in methods.values()])
+                    ci = 100*np.quantile(bootstrap([items], self.reps), [.025, .975], axis=0)
+                    cis = dict(zip(methods, ci.T))
+                for m, r in methods.items():
+                    limits = cis.get(m)
+                    T["per_task"].append(dict(**tag, Method=m,
+                        SD=pct(r["sd"]), Draws=r["draws"], **aggregate([r]),
+                        CI95=("" if limits is None else f"[{limits[0]:.2f}, {limits[1]:.2f}]"),
+                        Released_EAB=risk(r["rho"]) if r["rho"] else "—",
+                        Gated_error=pct(r["gated_error"]) if "gated_error" in r else "",
+                        Signed_excess=r.get("excess", "")))
 
     def export(self, folder, human=None, latency=None):
         self.latency = json.loads(latency.read_text(encoding="utf-8")) if latency else {}
@@ -410,20 +438,15 @@ class Report:
         if human:
             self.tables["app_human"] = json.loads(human.read_text(encoding="utf-8"))
         labels = []
-        for kind, datasets in (("tables", self.tables), ("figures", self.fig)):
-            for name, values in datasets.items():
+        for kind, prefix, datasets in (("tables", "tab", self.tables), ("figures", "fig", self.fig)):
+            for name, rows in sorted(datasets.items()):
+                if not rows:
+                    continue
                 path = folder/kind/name
-                rows = values or [{"Status": TBD}]
-                pin(path.with_suffix(".csv"), csv_string(rows))
+                save(path.with_suffix(".csv"), csv_string(rows))
                 if kind == "tables":
-                    pin(path.with_suffix(".json"), json.dumps(rows, ensure_ascii=False,
-                        allow_nan=False, default=serialize, indent=2))
-                    pin(path.with_suffix(".tex"), tex(rows))
-                labels.append(dict(Label=("tab:" if kind == "tables" else "fig:")+name,
-                    File=f"{kind}/{name}.csv", Rows=len(values), Status=(
-                    TBD if not values else "partial" if any(TBD in r.values() for r in rows)
-                    else "computed")))
-        pin(folder/"index.csv", csv_string(labels))
-        pin(folder/"export.json", json.dumps(dict(bootstrap=self.reps, settings=self.settings,
-                                                     latency=self.latency),
-                                             ensure_ascii=False, indent=2))
+                    save(path.with_suffix(".tex"), tex(rows))
+                partial = any(TBD in row.values() for row in rows)
+                labels.append(dict(Label=f"{prefix}:{name}", File=f"{kind}/{name}.csv",
+                                   Rows=len(rows), Status="partial" if partial else "computed"))
+        save(folder/"index.csv", csv_string(labels))

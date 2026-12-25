@@ -1,4 +1,4 @@
-"""Table 9–11. All routing features are independent of the hidden label."""
+"""Input masks, grading, exact equivalence and the ordered agreement bonus."""
 import ast
 import json
 import math
@@ -158,5 +158,4 @@ def l1_record(task, row, stage, main, samples=()):
                 sampling_in=sum(x["tok_in"] for x in samples),
                 sampling_out=sum(x["tok_out"] for x in samples),
                 sampling_ms=sum(x["latency_ms"] for x in samples),
-                tokens=main.get("tokens", []), model=main.get("model"),
-                created=main.get("created"), fingerprint=main.get("fingerprint"))
+                tokens=main.get("tokens", []))

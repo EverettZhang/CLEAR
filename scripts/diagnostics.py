@@ -14,18 +14,18 @@ def reference(w, result):
     at its rank, not at the end. This function alone may read omitted labels.
     """
     grid, x, I, b = w.grid, w.x, w.I, w.b
-    ok = np.ones((len(w.F), len(I)), bool)
-    for r in range(len(b)):
-        ok &= grid.L[w.F[:, None], I, r] <= (b[r]-w.C[w.F, r])[:, None]
+    act = grid.actions(w.F[:, None], I)
+    ok = (x.loss[I, act] <= (b-w.C[w.F])[:, None]).all(axis=2)
     winners = w.F[ok.argmax(axis=0)]
-    ref = grid.A[winners, I].copy()
-    spent = w.C[winners]+grid.L[winners, I]
+    ref = grid.actions(winners, I)
+    spent = w.C[winners]+x.loss[I, ref]
     for k in np.unique(winners):
         cols = np.flatnonzero(winners == k)
         ids = I[cols]
-        B = b-spent[cols]
+        B = np.maximum(0, b-spent[cols]-w.reserve)
+        initial = B.copy()
         waiting = ref[cols] == 0
-        audit = w.S[grid.A[k, w.S] == 0]
+        audit = w.S[grid.actions(k, w.S) == 0]
         for h in [*audit[np.argsort(w.rank[audit])], None]:
             insert = waiting if h is None else waiting & (w.rank[ids] < w.rank[h])
             if insert.any():
@@ -35,24 +35,27 @@ def reference(w, result):
                 waiting = waiting & ~insert
             if h is not None:
                 B[(B >= x.g[h]).all(axis=1)] -= x.loss[h, w.q]
-        spent[cols] = b-B
+        spent[cols] += initial-B
     dom = (x.loss[I, result.action[I]] > x.loss[I, ref]).any(axis=1)
     return dict(dom=int(dom.sum()), comparisons=len(I), within=int((spent <= b).all()),
                 used=spent.mean(axis=0).tolist())
 
 
 def reversals(grid):
-    c = grid.L.sum(axis=1)
+    c = grid.counts(np.arange(grid.x.N))
     # Decreasing t1 or t2, finite axes only. Count each adjacent pair once.
-    matrix = c[grid.position[:-1, :-1]][::-1, ::-1]
-    delta = grid.x.loss[:, 1].astype(int)-grid.x.loss[:, 2]
+    axes = tuple(slice(-2, None, -1) for _ in grid.shape)
+    matrix = c[grid.position.reshape(grid.shape)[axes]]
+    delta = grid.x.loss[:, 1].astype(int)-grid.x.loss[:, -1]
     i, j = np.triu_indices(len(c), 1)
     diff = c[i]-c[j]
     result = {"Inv. (%)": 100*((diff.min(axis=1) < 0) & (diff.max(axis=1) > 0)).mean()}
-    for axis in (0, 1):
+    # Rev.2 retains the paper's label for the last, monotone control.
+    labels = ("1", "middle", "2") if grid.x.M == 3 else ("1", "2")
+    for axis, label in enumerate(labels):
         change = np.diff(matrix, axis=axis)
-        result["Rev."+str(axis+1)] = int((change < 0).any(axis=-1).sum())
-        result["Pairs"+str(axis+1)] = int(np.prod(change.shape[:2]))
+        result["Rev."+label] = int((change < 0).any(axis=-1).sum())
+        result["Pairs"+label] = int(np.prod(change.shape[:-1]))
     for a, b in ((0, 1), (0, 2), (1, 2)):
         result["EAB"[a]+"↔"+"EAB"[b]] = 100*(delta[:, a]*delta[:, b] < 0).mean()
     return result
@@ -63,12 +66,11 @@ def attribution(x, orig, tight, joint, audit):
         return {}
     groups = {x.task: ~audit}
     if x.task == "AGNews":
-        a, b = x.pred.T
-        family1 = np.isin(a, ["Business", "Sports"])
-        family2 = np.isin(b, ["Business", "Sports"])
-        groups.update({"Biz↔Sport": (a != b) & family1 & family2 & ~audit,
-                       "Mixed": (family1 != family2) & ~audit,
-                       "World↔Sci": (a != b) & ~family1 & ~family2 & ~audit})
+        directional = np.isin(x.pred, ["Business", "Sports"])
+        distinct = (x.pred != x.pred[:, :1]).any(axis=1)
+        groups.update({"Biz↔Sport": distinct & directional.all(axis=1) & ~audit,
+                       "Mixed": directional.any(axis=1) & ~directional.all(axis=1) & ~audit,
+                       "World↔Sci": distinct & ~directional.any(axis=1) & ~audit})
     o, t, j = [d.action > 0 for d in (orig, tight, joint)]
     return {group: [int(v.sum()) for v in (mask, mask & ~o, mask & t & ~o,
             mask & j & ~t, mask & j & ~o)] for group, mask in groups.items()}
@@ -91,7 +93,7 @@ def oracle(x):
 
 def quality(x):
     result = {}
-    for j in range(2):
+    for j in range(x.M):
         s = x.s[:, j]
         ok = 1-x.loss[:, j+1, 0]
         bins = np.minimum(9, (10*s).astype(int))

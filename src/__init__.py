@@ -1,1 +1,1 @@
-"""CLEAR: label-independent routing, audit calibration and frozen cache I/O."""
+"""CLEAR routing, grading and audit baselines."""

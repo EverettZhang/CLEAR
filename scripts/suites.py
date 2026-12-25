@@ -1,12 +1,11 @@
 """Experiment settings, audit streams and aggregation. No model imports."""
-from collections import defaultdict
 from dataclasses import replace
 import time
 import numpy as np
 from src.core import CAPS, Grid, Window, budget, membership, phased
 from src.baselines import (METHODS, GRIDS, MONO, OURS, ROUTERS, SINGLE, baseline,
                            direct, logistic, power)
-from src.cache import load
+from tools.cache import append, index, load, read, resume
 from src.scoring import TASKS, CLASSES
 from diagnostics import (reference, reversals, quality, oracle, synthetic, attribution,
                          temperature)
@@ -18,11 +17,11 @@ CAP_GRID = (CAPS, (.1, .015, .015), (.05, .03, .03), (.05, .015, .015))
 ABL = ("w/o Pass 2", "w/o Masks", "Reserve", "w/o Equiv. merge", "w/o Pass-1 window",
        "Half-budget split", "Per-policy br", "w/o Phase-A CB", "w/ Sel. gate",
        "w/o Phase-A floor")
-ORDER = [("reserve", v) for v in (0, 1, 2)]+[("q", v) for v in (2, 1)]+[
-    ("order", v) for v in ("bonus", "s2", "s1", "random", "ascending")]+[
-    ("gamma", v) for v in (.01, .05, .10, .25)]
+ORDER = [("reserve", v) for v in (0, 1, 2)]+[("q", v) for v in (3, 2, 1)]+[
+    ("order", v) for v in ("bonus", "late", "s1", "random", "ascending")]+[
+    ("gamma", v) for v in (0., .01, .05, .10, .25)]
 HYP = [("default", {})]+[(f"{k}={v}", {k: v}) for k, values in (
-    ("floor", (.7, .75, .85)), ("rho", (.6, .65, .75)), ("credit", (.85, 1.3)),
+    ("floor", (.7, .75, .85)), ("rho", (.6, .65, .75)), ("credit", (.85, 1.3, 1.7)),
     ("alpha", (.1,)), ("mode", ("Q",)), ("gamma", (0., .1))) for v in values]
 EXTRA = ("frontier", "fraction", "shift", "batch", "order", "grid", "calib", "noise",
          "hyp", "compute", "nonmono", "transfer", "trip", "m3", "synthetic", "prompt", "streams")
@@ -40,133 +39,164 @@ def audits(N, n, stream, draws):
             yield np.random.default_rng(seed).permutation(N)[:n]
 
 
-class Summary:
-    def __init__(self, x):
-        self.x = x
-        self.values = []
-        self.saved = np.zeros(x.N)
-        self.calls = np.zeros(x.N)
-        self.revised = self.p1_count = 0
-        self.has_early = False
-        self.trip = []
-        self.widths = []
-        self.spent = []
-
-    def add(self, d, n, ms):
-        x = self.x
-        a = d.action
-        loss = x.loss[np.arange(x.N), a].sum(axis=0)[:3]/(x.N-n)
-        self.values.append([float((a > 0).mean()), *loss.tolist(), ms,
-                            float((a == x.M).mean()), d.info.get("closers", 0)])
-        self.saved += a > 0
-        self.calls += d.called
-        if d.p1 is not None:
-            self.has_early = True
-            self.p1_count += int((d.p1 > 0).sum())
-            self.revised += int(((d.p1 > 0) & (d.p1 != a)).sum())
-        if d.widths is not None:
-            self.widths.append(d.widths)
-        if d.trip is not None:
-            self.trip.append(d.trip)
-        if d.spent is not None:
-            self.spent.append(d.spent)
-
-    def finish(self, u, detail):
-        raw = np.array(self.values)
-        rates = raw[:, 1:4]
-        exceed = (rates > np.asarray(u[:3])+1e-12).any(axis=1)
-        calls = self.calls/len(raw)
-        tok = self.x.tok[:, -1].sum(axis=1)
-        out = dict(saved=raw[:, 0].mean(), risk=rates.mean(axis=0).tolist(),
-                   over=int(np.any(rates.mean(axis=0) > np.asarray(u[:3])+1e-12)),
-                   exceed=exceed.mean(), skip=1-calls.mean(),
-                   tok=1-float(calls@tok/tok.sum()) if tok.sum() else None,
-                   rev=self.revised/max(1, self.p1_count) if self.has_early else None,
-                   changed=self.revised, trip=np.mean(self.trip) if self.trip else None,
-                   final=raw[:, 5].mean(), ms=raw[:, 4].mean(), closers=raw[:, 6].mean(),
-                   sd=raw[:, 0].std(ddof=1) if len(raw)>1 else None, draws=len(raw))
-        if self.widths:
-            w = np.concatenate(self.widths)
-            out.update(width=np.quantile(w, [.5, .9, .99]).tolist(), single=(w == 1).mean())
-        if self.spent:
-            out.update(spent=np.mean(self.spent, axis=0).tolist())
-        if detail:
-            out.update(items=(self.saved/len(raw)).tolist(), calls=calls.tolist(),
-                       series=raw[:, :4].tolist())
-        return out
+def measure(x, d, n, ms, detail, mode):
+    a = d.action
+    losses = x.loss[np.arange(x.N), a, :3]
+    tok = x.tok[:, -1].sum(axis=1)
+    result = dict(saved=float((a > 0).mean()), risk=(losses.sum(axis=0)/(x.N-n)).tolist(),
+                  ms=ms, final=float((a == x.M).mean()), closers=d.info.get("closers", 0),
+                  skip=float(1-d.called.mean()), trip=d.trip,
+                  tok=float(1-tok[d.called].sum()/tok.sum()) if tok.sum() else None)
+    if d.p1 is not None:
+        result["p1"] = int((d.p1 > 0).sum())
+        result["changed"] = int(((d.p1 > 0) & (d.p1 != a)).sum())
+    if d.widths is not None:
+        result["widths"] = np.bincount(d.widths).tolist()
+    if d.spent is not None:
+        result["spent"] = d.spent.tolist()
+    if mode in ("CB", "Q"):
+        chosen = (a == 1) if mode == "CB" else (a > 0)
+        result["gated"] = [int(chosen.sum()), int(losses[chosen, 0].sum())]
+        result["alpha"] = d.info["alpha"]
+    if detail:
+        result["items"] = np.packbits(a > 0).tolist()
+        result["calls"] = np.packbits(d.called).tolist()
+    return result
 
 
-def evaluate(x, n, methods, cfg, *, u=CAPS, stream="C", detail=False, diagnostic=False,
+def summarize(rows, N, n, u):
+    def values(key):
+        return np.array([r[key] for r in rows])
+
+    first = rows[0]
+    saved, rates = values("saved"), values("risk")
+    mean_risk = rates.mean(axis=0)
+    out = dict(ab_breaches=int((rates[:, 1:] > np.array(u[1:3])+1e-12).any(axis=1).sum()),
+               saved=saved.mean(), risk=mean_risk.tolist(), draws=len(rows),
+               rho=(mean_risk*(N-n)/(N*saved.mean())).tolist() if saved.sum() else None,
+               sd=saved.std(ddof=1) if len(rows) > 1 else None, rev=None, changed=0,
+               over=int((mean_risk > np.array(u[:3])+1e-12).any()),
+               exceed=(rates > np.array(u[:3])+1e-12).any(axis=1).mean())
+    for k in ("skip", "tok", "trip", "ms", "closers", "final"):
+        out[k] = values(k).mean() if first[k] is not None else None
+    if "p1" in first:
+        out["changed"] = int(values("changed").sum())
+        out["rev"] = out["changed"]/max(1, int(values("p1").sum()))
+    if "spent" in first:
+        out["spent"] = values("spent").mean(axis=0).tolist()
+    if "gated" in first:
+        admitted, errors = values("gated").sum(axis=0)
+        out.update(gated_error=errors/admitted if admitted else None,
+                   excess=(errors-first["alpha"]*admitted)/(len(rows)*(N-n)))
+    if "widths" in first:
+        widths = np.concatenate([np.repeat(np.arange(len(r["widths"])), r["widths"]) for r in rows])
+        out.update(width=np.quantile(widths, [.5, .9, .99]).tolist(), single=(widths == 1).mean())
+    if "items" in first:
+        for key in ("items", "calls"):
+            out[key] = np.unpackbits(values(key).astype(np.uint8), axis=1, count=N).mean(axis=0).tolist()
+        out["series"] = np.column_stack((saved, rates)).tolist()
+    return out
+
+
+def evaluate(x, n, methods, cfg, key, *, u=CAPS, stream="C", detail=False, diagnostic=False,
              grid_kw=None, window_kw=None, phase_kw=None, b=None, select=None, clean=None,
              source=None):
+    path = cfg.work/(str(key)+".jsonl")
+    draws = resume(path)[:cfg.draws]
+    cached = len(draws)
     grid = Grid(x, **(grid_kw or {}))
     b = budget(n, u) if b is None else np.asarray(b)
-    summaries = {m: Summary(clean or x) for m in methods}
-    diagnostics, spent, changes, attrib = [], [], [], defaultdict(lambda: np.zeros(5, int))
-    for S in audits(x.N, n, stream, cfg.draws):
-        if select in ("easy", "hard"):
-            S = np.argsort(x.s[:, 0]*(-1 if select == "easy" else 1), kind="stable")[:n]
-        if select == "platt":
-            s = x.s.copy()
-            s[:, 0] = logistic(s[S, :1], 1-x.loss[S, 1, 0], s[:, :1])
-            grid = Grid(replace(x, s=s))
-        start = time.perf_counter()
-        C = grid.counts(S)
-        count_ms = 1000*(time.perf_counter()-start)
-        outputs = {}
-        w = None
-        for name in methods:
-            start = time.perf_counter()
-            if name in ("CLEAR", "CLEAR-1", "CLEAR+Joint", "Tight"):
-                if w is None:
-                    w = Window(grid, S, b, counts=C, **(window_kw or {}))
-                if name == "CLEAR-1":
-                    d = w.pass1()
-                elif name == "CLEAR":
-                    d = w.pass2()
-                elif name == "Tight":
-                    d = Window(grid, S, b, counts=C, tight=True).pass2()
-                else:
-                    d = w.joint()
-            elif name in ("CLEAR-CB", "CLEAR-Q", "CLEAR-Phased"):
-                kw = dict(phase_kw or {})
-                mode = kw.pop("mode", name.split("-")[1])
-                d = phased(x, S, mode, b=b, **kw)
-            elif name == "OOD":
-                # Apply a single audited FinQA policy to the entire external batch.
-                k = np.flatnonzero((C <= b).all(axis=1))[0]
-                t1, t2 = grid.t[k], grid.u[k]
-                a = np.where(source.s[:, 0] >= t1, 1, np.where(source.s[:, 1] >= t2, 2, 0))
-                d = direct(source, [], a, (source.s[:, 0] < t1) & np.isfinite(t2))
-            else:
-                d = baseline(name, grid, S, C, u, cfg.boot_crc)
-            ms = 1000*(time.perf_counter()-start)
-            if name == methods[0] and name in ("CLEAR", "CLEAR-1"):
-                ms += count_ms
-            outputs[name] = d
-            summaries[name].add(d, 0 if name == "OOD" else n, ms)
-        if diagnostic:
-            base = outputs["CLEAR"]
-            report = reference(w, base)
-            spent.append(report.pop("used"))
-            diagnostics.append(list(report.values()))
-            if "Late scan" in outputs:
-                late = outputs["Late scan"].action
-                release = base.p1 > 0
-                changes.append([int(release.sum()), int((release & (late != base.p1)).sum()),
-                                int((release & (late == 0)).sum())])
-            if "Tight" in outputs:
-                for k, v in attribution(x, base, outputs["Tight"], outputs["CLEAR+Joint"],
-                                        membership(x.N, S)).items():
-                    attrib[k] += v
-    result = {m: v.finish(u, detail) for m, v in summaries.items()}
-    meta = dict(N=x.N, n=n, b=b.tolist(), stream=stream, K=len(grid.A), caps=list(u))
+    target = clean or x
+    size = 0 if source is not None else n
+    mode = (phase_kw or {}).get("mode")
     if diagnostic:
-        dom, total, within = np.array(diagnostics).T
-        meta.update(dom=int(dom.sum()), total=int(total.sum()), within=int(within.min()),
-                    spent=np.mean(spent, axis=0).tolist(),
-                    changes=np.sum(changes, axis=0).tolist(),
-                    attr={k: v.tolist() for k, v in attrib.items()})
+        # Full labels are used only for the post-hoc oracle.
+        full = grid.counts(np.arange(x.N))
+        releases = (grid.actions(np.arange(len(grid.t))[:, None], np.arange(x.N)) > 0).sum(axis=1)
+    with path.open("a", encoding="utf-8") as log:
+        for draw, S in enumerate(audits(x.N, n, stream, cfg.draws)):
+            if draw < len(draws):
+                continue
+            if select in ("easy", "hard"):
+                S = np.argsort(x.s[:, 0]*(-1 if select == "easy" else 1), kind="stable")[:n]
+            if select == "platt":
+                s = x.s.copy()
+                s[:, 0] = logistic(s[S, :1], 1-x.loss[S, 1, 0], s[:, :1])
+                grid = Grid(replace(x, s=s))
+            start = time.perf_counter()
+            C = grid.counts(S)
+            count_ms = 1000*(time.perf_counter()-start)
+            outputs, metrics = {}, {}
+            w = None
+            for name in methods:
+                start = time.perf_counter()
+                if name in ("CLEAR", "CLEAR-1", "CLEAR+Joint", "Tight"):
+                    if w is None:
+                        w = Window(grid, S, b, counts=C, **(window_kw or {}))
+                    if name == "CLEAR-1":
+                        d = w.pass1()
+                    elif name == "CLEAR":
+                        d = w.pass2()
+                    elif name == "Tight":
+                        d = Window(grid, S, b, counts=C, tight=True).pass2()
+                    else:
+                        d = w.joint()
+                elif name in ("CLEAR-CB", "CLEAR-Q", "CLEAR-Phased"):
+                    kw = dict(phase_kw or {})
+                    d = phased(x, S, kw.pop("mode", name.split("-")[1]), b=b, **kw)
+                elif name == "OOD":
+                    k = np.flatnonzero((C <= b).all(axis=1))[0]
+                    a = grid.actions(k, np.arange(source.N), source)
+                    d = direct(source, [], a, np.isfinite(grid.u[k]) & ((a == 0) | (a == source.M)))
+                else:
+                    d = baseline(name, grid, S, C, u, cfg.boot_crc)
+                ms = 1000*(time.perf_counter()-start)
+                if name == methods[0] and name in ("CLEAR", "CLEAR-1"):
+                    ms += count_ms
+                if name == "CLEAR" and (diagnostic or grid_kw or key in ("R1", "R3", "R5")):
+                    d.widths = w.widths()
+                else:
+                    d.widths = None
+                outputs[name] = d
+                metrics[name] = measure(target, d, size, ms, detail, mode or name.split("-")[-1])
+            row = {"methods": metrics}
+            if diagnostic:
+                base = outputs["CLEAR"]
+                diag = reference(w, base)
+                eligible = ((full-C) <= budget(x.N-n, u, pad=0)).all(axis=1)
+                saved = releases-(grid.actions(np.arange(len(grid.t))[:, None], S) > 0).sum(axis=1)
+                diag["oracle"] = float(saved[eligible].max()/x.N)
+                if "Late scan" in outputs:
+                    late = outputs["Late scan"].action
+                    release = base.p1 > 0
+                    diag["changes"] = [int(release.sum()), int((release & (late != base.p1)).sum()),
+                                       int((release & (late == 0)).sum())]
+                if "Tight" in outputs:
+                    diag["attr"] = attribution(x, base, outputs["Tight"], outputs["CLEAR+Joint"],
+                                               membership(x.N, S))
+                row["diagnostic"] = diag
+            append(log, row)
+            draws.append(row)
+
+    result = {m: summarize([d["methods"][m] for d in draws], target.N, size, u) for m in methods}
+    # A three-stage grid needs the complete middle score vector to set its cutoffs.
+    use_middle = (*GRIDS, "Equal-split CRC", "Aldirawi-Grid", "Det.-Stab.", "OOD",
+                  "CLEAR", "CLEAR-1", "Tight", "CLEAR+Joint", "Stage 2 only")
+    for name, stats in result.items():
+        stats["skip2"] = stats["skip"] if x.M == 2 else float(name not in use_middle)
+    meta = dict(N=target.N, n=size, b=b.tolist(), stream=stream, M=x.M,
+                K=len(grid.t), tracks=grid.tracks, caps=list(u))
+    if diagnostic:
+        checks = [d["diagnostic"] for d in draws]
+        groups = checks[0].get("attr", {})
+        meta.update(dom=sum(r["dom"] for r in checks), total=sum(r["comparisons"] for r in checks),
+                    within=min(r["within"] for r in checks),
+                    spent=np.mean([r["used"] for r in checks], axis=0).tolist(),
+                    oracle=np.mean([r["oracle"] for r in checks]),
+                    changes=np.sum([r.get("changes", [0, 0, 0]) for r in checks], axis=0).tolist(),
+                    attr={k: np.sum([r["attr"][k] for r in checks], axis=0).tolist() for k in groups})
+    print(cfg.work.name, key, "draws", len(draws), "cached", min(len(draws), cached),
+          "Saved", round(result[methods[0]]["saved"], 4), flush=True)
     return dict(meta=meta, methods=result)
 
 
@@ -181,7 +211,7 @@ def stress(x, name, v):
         # Use a common noise draw on equivalent actions. Keep noisy loss <= g.
         keys = x.equivalence()
         flips = rng.random(loss.shape) < v
-        for j in (1, 2):
+        for j in range(1, x.M+1):
             loss[:, j] ^= flips[np.arange(x.N), keys[:, j]] & x.g
         return replace(x, loss=loss)
     if name == "skew" and x.task in CLASSES:
@@ -197,13 +227,16 @@ def stress(x, name, v):
 def compute_suite(x, n, cfg):
     import tracemalloc
     result = {}
-    for early, late in ((5, 10), (15, 21), (25, 40), (49, 50)):
+    for sizes in ((7, 5, 5), (13, 9, 9), (17, 13, 13)):
+        path = cfg.work/f"{np.prod(sizes)}.jsonl"
+        records = resume(path)[:cfg.draws]
         tracemalloc.start()
         start = time.perf_counter()
-        grid = Grid(x, early, late)
+        grid = Grid(x, sizes=sizes)
         prep = time.perf_counter()-start
-        records = []
-        for S in audits(x.N, n, "C", cfg.draws):
+        for i, S in enumerate(audits(x.N, n, "C", cfg.draws)):
+            if i < len(records):
+                continue
             t = time.perf_counter()
             w = Window(grid, S)
             t1 = time.perf_counter()
@@ -211,13 +244,16 @@ def compute_suite(x, n, cfg):
             t2 = time.perf_counter()
             w.joint()
             t3 = time.perf_counter()
-            records.append([100*(dec.action > 0).mean(), (t1-t)*1e3, (t3-t2)*1e3, (t2-t1)*1e3])
-        peak = tracemalloc.get_traced_memory()[1]
+            records.append([100*(dec.action > 0).mean(), (t1-t)*1e3, (t3-t2)*1e3, (t2-t1)*1e3,
+                            tracemalloc.get_traced_memory()[1], prep*1e3])
+            with path.open("a", encoding="utf-8") as log:
+                append(log, records[-1])
         tracemalloc.stop()
-        sav, cal, joint, casc = np.mean(records, axis=0)
-        result[str((early+1)*(late+1))] = dict(K=len(grid.A), Saved=sav, Cal=cal,
-            Joint=joint, MB=peak/1e6, Casc=casc, build_ms=prep*1e3)
-        del grid, w
+        peak = max(r[4] for r in records)
+        sav, cal, joint, casc = np.mean(records, axis=0)[:4]
+        result[str(np.prod(sizes))] = dict(K=len(grid.t), Saved=sav, Cal=cal,
+            Joint=joint, MB=peak/1e6, Casc=casc, build_ms=records[0][5])
+        del grid
     return result
 
 
@@ -226,24 +262,30 @@ def run(job):
     out = {}
     if suite == "synthetic":
         for k in (0., .25, .5, .75, 1.):
-            out[str(k)] = evaluate(synthetic(k), 50, CORE, cfg)
+            out[str(k)] = evaluate(synthetic(k), 50, CORE, cfg, k, diagnostic=True)
         return out
     folder = cfg.data_dir
     variant = "P0"
     if suite == "prompt":
         variant = pair
-        folder = getattr(cfg, variant.lower())
+        folder = getattr(cfg, variant.lower()) or cfg.data_dir
         pair = "Primary"
     x = load(folder, task, pair, variant)
     n = TASKS[task][1]
+    if pair == "Primary" and x.M != 3:
+        raise ValueError("Primary requires qwen, qwen27 and terra. Rebuild with freeze.")
 
     def record(key, methods=("CLEAR",), data=x, count=n, **kw):
-        out[str(key)] = evaluate(data, count, methods, cfg, **kw)
+        out[str(key)] = evaluate(data, count, methods, cfg, key, **kw)
 
     if suite == "main":
-        record("C", ("CLEAR",)+tuple(m for m in METHODS if m != "CLEAR"), detail=True)
+        methods = ("CLEAR", "CLEAR-Phased")+tuple(m for m in METHODS if m != "CLEAR")
+        methods += ("Tight",) if task in CLASSES else ()
+        record("C", methods, detail=True)
+        record("20", methods, count=x.N//5)
     elif suite == "baseline":
         record("C", ROUTERS+MONO+GRIDS+SINGLE, detail=True)
+        record("20", ROUTERS+MONO+GRIDS+SINGLE, count=x.N//5)
     elif suite == "backbone":
         record("C", BACKBONE, detail=True)
     elif suite == "streams":
@@ -256,12 +298,12 @@ def run(job):
         record("E", u=(.10, 1., 1.), detail=True)
         grid = Grid(x)
         out.update(mono=reversals(grid), quality=quality(x), oracle=oracle(x),
-                   stage=x.loss[:, 1:].mean(axis=0).tolist(), power=power(x.N, n, len(grid.t1)))
+                   stage=x.loss[:, 1:].mean(axis=0).tolist(), power=power(x.N, n, grid.tracks))
     elif suite == "ablation":
         record("base", ("CLEAR", "CLEAR-CB"), detail=True)
         for label, method, options in zip(ABL, ("CLEAR-1", *["CLEAR"]*6, "CLEAR-Phased",
                 "CLEAR-Q", "CLEAR-CB"), ({}, dict(data=replace(x, g=np.ones_like(x.g))),
-                dict(window_kw={"reserve": 1}), dict(grid_kw={"equiv": "route"}),
+                dict(window_kw={"reserve": [0, 1, 1]}), dict(grid_kw={"equiv": "route"}),
                 dict(window_kw={"bypass": True}), dict(window_kw={"split": "half"}),
                 dict(window_kw={"split": "separate"}), {}, {}, dict(phase_kw={"floor": 0})), strict=True):
             record(label, (method,), detail=True, **options)
@@ -270,7 +312,7 @@ def run(job):
             record(i, FOUR, u=caps)
     elif suite == "fraction":
         for pct in (5, 10, 15, 20, 30, 50):
-            record(pct, FOUR, count=x.N*pct//100)
+            record(pct, FOUR+GRIDS[2:], count=x.N*pct//100)
     elif suite == "batch":
         ids = np.random.default_rng(2026).permutation(x.N)
         for size in (150, 300, 500, 800, 1000):
@@ -282,7 +324,7 @@ def run(job):
             record(sh, ("CLEAR", "CLEAR-CB", "CLEAR-Q"), replace(x, s=s))
     elif suite == "order":
         for key, val in ORDER:
-            record(f"{key}={val}", window_kw={key: val})
+            record(f"{key}={val}", window_kw={key: [0, val, val] if key == "reserve" else val})
     elif suite == "hyp":
         for key, kw in HYP:
             record(key, ("CLEAR-CB",), phase_kw=kw)
@@ -299,7 +341,6 @@ def run(job):
         record("R1", u=(.10, 1., 1.))
         record("R3")
         if cfg.l0:
-            from src.cache import read, index
             import re
             src = index(read(cfg.l0/f"{task}.jsonl"))
             extra = np.array([[int(bool(re.search(p, src[i]["text"].lower()))) for p in
@@ -312,7 +353,6 @@ def run(job):
             s[:, 0] **= p
             record(f"p={p}", data=replace(x, s=s))
         if cfg.external:
-            from src.cache import read
             ext = read(cfg.external/f"{task}.jsonl")
             if set(x.ids) & {r["id"] for r in ext}:
                 raise ValueError("External calibration IDs overlap evaluation")
@@ -342,12 +382,12 @@ def run(job):
             import copy
             cross = copy.copy(cfg)
             cross.boot_crc = 1000
-            out["boot1000"] = evaluate(x, n, ("Boot. CRC-C",), cross)
+            out["boot1000"] = evaluate(x, n, ("Boot. CRC-C",), cross, "boot1000")
     elif suite == "transfer":
         target = load(folder, "FinanceBench")
         record("external", ("OOD",), source=target, clean=target)
     elif suite == "m3":
         record("M", stream="M", diagnostic=True)
     elif suite == "prompt":
-        record("C")
+        record("C", ("CLEAR",)+tuple(m for m in METHODS if m != "CLEAR"), detail=True)
     return out

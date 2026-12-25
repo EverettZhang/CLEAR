@@ -1,3 +1,7 @@
-numpy
-scipy
+numpy>=1.22
+scipy>=1.9
 scikit-learn
+datasets
+rank-bm25
+openai
+matplotlib>=3.7

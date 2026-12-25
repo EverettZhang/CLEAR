@@ -1,13 +1,13 @@
-"""Table 12 adaptations and B.5 full-population tests."""
+"""Comparators from Experimental Setup and full-batch level tests."""
 from functools import lru_cache
 import numpy as np
 from scipy.stats import hypergeom
-from .core import CAPS, Decision, budget, membership, priority, relay
+from .core import CAPS, Decision, budget, membership, priority, relay, tie_keys
 
 ROUTERS = ("Late threshold", "FrugalGPT", "AutoMix", "RouteLLM")
-MONO = ("Fixed prefix", "Late scan", "ConfCascade", "CompCRC")
+MONO = ("Fixed prefix", "Late scan", "ConfCascade", "CompCRC", "Equal-split CRC")
 GRIDS = ("Empirical grid", "Boot. CRC-C", "Exact LTT", "CascadeFilter", "Pareto Split")
-SINGLE = ("Stage 1 only", "Stage 2 only")
+SINGLE = ("Stage 1 only", "Stage 2 only", "Stage 3 only")
 OURS = ("CLEAR-1", "CLEAR", "CLEAR-CB", "CLEAR-Q", "CLEAR+Joint")
 METHODS = ROUTERS + MONO + GRIDS + SINGLE + OURS
 
@@ -28,19 +28,20 @@ def logistic(features, y, target):
 
 def router(name, x, S, u=CAPS):
     audit = membership(x.N, S)
+    # The adapted two-route comparators use the endpoints of the cascade.
     if name == "RouteLLM":
-        f = np.column_stack((x.s, x.g[:, 1:]))
-        probs = np.stack([logistic(f[S], 1-x.loss[S, j, 0], f) for j in (1, 2)])
-        a = np.select([probs[0] >= .9, probs[1] >= .9], [1, 2], 0)
+        f = np.column_stack((x.s[:, [0, -1]], x.g[:, 1:]))
+        probs = np.stack([logistic(f[S], 1-x.loss[S, j, 0], f) for j in (1, x.M)])
+        a = np.select([probs[0] >= .9, probs[1] >= .9], [1, x.M], 0)
         return direct(x, S, a, True)
     m = {"Late threshold": 40, "FrugalGPT": 16, "AutoMix": 14}[name]
     axis = np.linspace(0, 1, m)
     t1 = [np.inf] if name == "Late threshold" else axis
     early = x.s[:, 0] >= np.repeat(t1, m)[:, None]
-    late = x.s[:, 1] >= np.tile(axis, len(t1))[:, None]
+    late = x.s[:, -1] >= np.tile(axis, len(t1))[:, None]
     if name == "AutoMix":
         late |= x.e.astype(bool)
-    A = np.where(early, 1, np.where(late, 2, 0))
+    A = np.where(early, 1, np.where(late, x.M, 0))
     counts = x.loss[S, A[:, S]].sum(axis=1)
     valid = counts <= budget(len(S), u, pad=0)
     valid = valid[:, 0] if name == "FrugalGPT" else valid.all(axis=1)
@@ -53,11 +54,11 @@ def router(name, x, S, u=CAPS):
 
 def monotone(name, x, S, u=CAPS):
     b = budget(len(S), u)
-    early, late = priority(x, order="s1"), priority(x, order="s2")
+    early, late = priority(x, order="s1"), priority(x, order="late")
     if name == "Fixed prefix":
         return relay(x, S, [(1, early, None, False)], b=b, prefix=True)
     if name == "Late scan":
-        return relay(x, S, [(2, late, None, False)], b=b)
+        return relay(x, S, [(x.M, late, None, False)], b=b)
     half = budget(len(S), u, ".5")
     if name == "CompCRC":
         limits = (lambda _: half, lambda used: used + half)
@@ -65,7 +66,7 @@ def monotone(name, x, S, u=CAPS):
         limits = (lambda _: budget(len(S), u, ".45"), None)
     else:
         raise ValueError(name)
-    return relay(x, S, [(1, early, limits[0], False), (2, late, limits[1], False)], b=b)
+    return relay(x, S, [(1, early, limits[0], False), (x.M, late, limits[1], False)], b=b)
 
 
 def log_wealth(loss, N, K, tracks, delta=.05):
@@ -114,7 +115,7 @@ def power(N, n, tracks=16, cap=.03, delta=.05):
 def tracks_pass(name, grid, S, counts, u, delta=.05):
     N, n = grid.x.N, len(S)
     K = budget(N, u, pad=0)+1
-    tracks = len(grid.t1)
+    tracks = grid.tracks
     if name == "Pareto Split":
         h = n//2
         first = grid.counts(S[:h])
@@ -134,7 +135,7 @@ def tracks_pass(name, grid, S, counts, u, delta=.05):
         limit = [critical(N, n, int(k), delta/tracks) for k in K]
         passed = (counts <= limit).all(axis=1)
     elif name == "CascadeFilter":
-        passed = (log_wealth(grid.L[:, S], N, K, tracks, delta) >= np.log(tracks/delta)).all(axis=1)
+        passed = (log_wealth(grid.losses(S), N, K, tracks, delta) >= np.log(tracks/delta)).all(axis=1)
     else:
         raise ValueError(name)
     seq = grid.position[:, ::-1]  # fixed early cutoff, decreasing late cutoff
@@ -149,11 +150,11 @@ def grid_rule(name, grid, S, counts, u=CAPS, reps=200):
         if name == "Boot. CRC-C":
             rng = np.random.default_rng(np.random.SeedSequence([2026, *map(int, S)]))
             weights = rng.multinomial(n, np.full(n, 1/n), size=reps).astype(float)
-            mat = grid.L[:, S].transpose(1, 0, 2).reshape(n, -1).astype(float)
+            mat = grid.losses(S).transpose(1, 0, 2).reshape(n, -1).astype(float)
             resampled = (weights @ mat).reshape(reps, *counts.shape)
             penalty = (resampled-counts).max(axis=1).mean(axis=0)/n
         elif name == "Aldirawi-Grid":
-            penalty = np.sqrt(np.log(len(u)*len(grid.A))/(2*n))
+            penalty = np.sqrt(np.log(len(u)*len(grid.t))/(2*n))
         elif name == "Det.-Stab.":
             # Distribution-free worst-case replace-one gap for a binary selected loss.
             penalty = 1.0
@@ -165,7 +166,9 @@ def grid_rule(name, grid, S, counts, u=CAPS, reps=200):
     called = membership(x.N, S)
     if len(candidates):
         k = int(np.min(candidates))
-        return direct(x, S, grid.A[k], called | grid.need[k])
+        a = grid.actions(k, np.arange(x.N))
+        need = np.isfinite(grid.u[k]) & ((a == x.M) | (a == 0))
+        return direct(x, S, a, called | need)
     return direct(x, S, 0, called)
 
 
@@ -173,9 +176,26 @@ def baseline(name, grid, S, counts=None, u=CAPS, reps=200):
     x = grid.x
     if name in ROUTERS:
         return router(name, x, S, u)
+    if name == "Equal-split CRC":
+        # Choose a policy on the first half. Fix its proposals and their order
+        # before calibrating one nested prefix on the remaining audit.
+        train, cal = S[:len(S)//2], S[len(S)//2:]
+        k = np.flatnonzero((grid.counts(train) <= budget(len(train), u, pad=0)).all(axis=1))[0]
+        a = grid.actions(k, np.arange(x.N))
+        rows = np.flatnonzero((a > 0) & ~membership(x.N, train))
+        rows = rows[np.lexsort((tie_keys(x.N)[rows], -x.s[rows, a[rows]-1]))]
+        seen = rows[membership(x.N, cal)[rows]]
+        spent = x.loss[seen, a[seen]].cumsum(axis=0)
+        stop = np.flatnonzero((spent+1 > budget(len(cal), u)).any(axis=1))
+        end = np.flatnonzero(rows == seen[stop[0]])[0]+1 if len(stop) else len(rows)
+        out = np.zeros(x.N, np.int8)
+        if (budget(len(cal), u) >= 1).all():
+            out[rows[:end]] = a[rows[:end]]
+        need = np.isfinite(grid.u[k]) & ((a == x.M) | (a == 0))
+        return direct(x, S, out, membership(x.N, S) | need)
     if name in MONO:
         return monotone(name, x, S, u)
     if name in SINGLE:
         j = SINGLE.index(name)+1
-        return direct(x, S, j, j == 2)
+        return direct(x, S, j, j == x.M)
     return grid_rule(name, grid, S, grid.counts(S) if counts is None else counts, u, reps)

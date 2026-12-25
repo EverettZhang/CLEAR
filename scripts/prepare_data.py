@@ -6,13 +6,15 @@ import urllib.request
 from pathlib import Path
 import _env
 import numpy as np
-from src.cache import dumps, index, pin, read, sha, write
-from src.scoring import CLASSES, CODES, FIN, MASKS, TASKS, masks, number
+from tools.cache import dumps, read, save, write
+from src.scoring import CLASSES, CODES, FIN, TASKS, masks, number
 
 
-def download(url):
-    with urllib.request.urlopen(url, timeout=180) as f:
-        return f.read().decode()
+def download(url, path):
+    if not path.exists():
+        with urllib.request.urlopen(url, timeout=180) as f:
+            save(path, f.read().decode())
+    return path.read_text(encoding="utf-8")
 
 
 def rank(question, docs, k):
@@ -28,43 +30,66 @@ def item(uid, text, gold, c1="", c2=""):
     return dict(id=str(uid), text=text, y_true=gold, context_1=c1, context_2=c2)
 
 
-def finance(task):
+def finqa(r):
+    q = r["qa"]["question"]
+    table = [" | ".join(map(str, line)) for line in r["table"]]
+    lines = [v for v in r["pre_text"]+table[1:]+r["post_text"] if v.strip()]
+    full = "\n".join(r["pre_text"]+table+r["post_text"])
+    return item(r["id"], q, str(r["qa"]["exe_ans"]), table[0]+"\n"+rank(q, lines, 8), full)
+
+
+def demo(row, out1, out2):
+    return dict(id=row["id"], split="train", input=row["context_1"]+"\n"+row["text"],
+                input_2=row["context_2"]+"\n"+row["text"], output_1=out1, output_2=out2)
+
+
+def hotpot(r):
+    c = r["context"]
+    docs = [title+": "+" ".join(sentences)
+            for title, sentences in zip(c["title"], c["sentences"], strict=True)]
+    return item(r["id"], r["question"], r["answer"], rank(r["question"], docs, 2), "\n".join(docs))
+
+
+def public(task, folder, p2):
+    examples = []
     if task == "FinQA":
-        data = json.loads(download("https://raw.githubusercontent.com/czyssrs/FinQA/main/dataset/test.json"))
-        for r in data:
-            q = r["qa"]["question"]
-            table = [" | ".join(map(str, line)) for line in r["table"]]
-            lines = [v for v in r["pre_text"]+table[1:]+r["post_text"] if v.strip()]
-            full = "\n".join(r["pre_text"]+table+r["post_text"])
-            yield item(r["id"], q, str(r["qa"]["exe_ans"]), table[0]+"\n"+rank(q, lines, 8), full)
-    else:
+        url = "https://raw.githubusercontent.com/czyssrs/FinQA/main/dataset/"
+        rows = [finqa(r) for r in json.loads(download(url+"test.json", folder/"finqa.json"))]
+        if p2:
+            for r in json.loads(download(url+"train.json", folder/"train.json")):
+                match = re.fullmatch(r"subtract\(([\d.]+), ([\d.]+)\)", r["qa"]["program"])
+                if match:
+                    expr = f"{match[1]} - {match[2]}"
+                    ans = f"<ans>{r['qa']['exe_ans']}</ans>"
+                    examples.append(demo(finqa(r), f"<prog>{expr}</prog> {ans}", f"{expr} = {ans}"))
+                if len(examples) == 2:
+                    break
+        return rows, examples
+    if task == "FinanceBench":
+        rows = []
         raw = download("https://raw.githubusercontent.com/patronus-ai/financebench/main/"
-                       "data/financebench_open_source.jsonl")
+                       "data/financebench_open_source.jsonl", folder/"finb.jsonl")
         for r in map(json.loads, raw.splitlines()):
             q = r["question"]
             pages = list(dict.fromkeys(e.get("evidence_text_full_page") or e["evidence_text"]
                                        for e in r["evidence"]))
             full = "\n".join(pages)
             lines = [s for s in full.splitlines() if s.strip()]
-            yield item(r["financebench_id"], q, r["answer"], rank(q, lines, 12), full)
+            rows.append(item(r["financebench_id"], q, r["answer"], rank(q, lines, 12), full))
+        return rows, examples
 
 
-def public(task):
-    if task in FIN:
-        return list(finance(task)), []
     from datasets import load_dataset
     rng = np.random.default_rng(2026)
     if task == "HotpotQA":
         ds = load_dataset("hotpotqa/hotpot_qa", "distractor", split="validation")
-        rows = []
-        for j in rng.permutation(len(ds))[:1000]:
-            r = ds[int(j)]
-            c = r["context"]
-            docs = [title+": "+" ".join(sentences)
-                    for title, sentences in zip(c["title"], c["sentences"], strict=True)]
-            rows.append(item(r["id"], r["question"], r["answer"],
-                             rank(r["question"], docs, 2), "\n".join(docs)))
-        return rows, []
+        rows = [hotpot(ds[int(j)]) for j in rng.permutation(len(ds))[:1000]]
+        if p2:
+            train = load_dataset("hotpotqa/hotpot_qa", "distractor", split="train", streaming=True)
+            for r in train.take(2):
+                ans = f"<ans>{r['answer']}</ans>"
+                examples.append(demo(hotpot(r), ans, ans))
+        return rows, examples
     if task == "SST-2":
         ds = load_dataset("nyu-mll/glue", "sst2")
         split, field = "validation", "sentence"
@@ -96,7 +121,8 @@ def public(task):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--root", type=Path, required=True)
+    ap.add_argument("--root", type=Path, default=Path("."))
+    ap.add_argument("--p2", action="store_true", help="Also prepare QA training demonstrations")
     ap.add_argument("--tasks", nargs="+", choices=TASKS, default=list(TASKS))
     ap.add_argument("--from-dir", type=Path, help="Read Task.jsonl instead of public sources")
     ap.add_argument("--examples", type=Path, help="Task.jsonl training demonstrations")
@@ -108,12 +134,13 @@ def main():
         if args.from_dir:
             rows, examples = read(args.from_dir/f"{task}.jsonl"), []
         else:
-            rows, examples = public(task)
+            rows, examples = public(task, args.root/"data/raw", args.p2)
         if args.examples and (args.examples/f"{task}.jsonl").exists():
             examples = read(args.examples/f"{task}.jsonl")
-        if len(index(rows)) != TASKS[task][0]:
+        ids = {r["id"] for r in rows}
+        if len(ids) != TASKS[task][0]:
             raise ValueError(f"Wrong size for {task}")
-        if set(gold.get(task, {}))-set(index(rows)):
+        if set(gold.get(task, {})) - ids:
             raise ValueError("Unknown gold override ID")
         unresolved = []
         for r in rows:
@@ -131,13 +158,14 @@ def main():
             r["mask_A"], r["mask_B"] = masks(task, r["text"], r["context_2"])
         if unresolved:
             print(f"WARNING {task}: {len(unresolved)} non-scalar references. Literal grading "
-                  "will charge E=1 on both routes. Inspect the L0 metadata before inference.")
+                  "will charge E=1 on every route. See data/l0_datasets/<task>.non_scalar.json.")
         path = folder/f"{task}.jsonl"
         write(path, rows)
-        write(folder/f"{task}.examples.jsonl", examples)
-        pin(folder/f"{task}.meta.json", dumps(dict(source=str(args.from_dir or "public"),
-            seed=2026, sha256=sha(path), mask_rules=MASKS, non_scalar=unresolved)))
-        print(task, len(rows), sha(path))
+        demo_path = folder/f"{task}.examples.jsonl"
+        if examples or not demo_path.exists():
+            write(demo_path, examples)
+        save(folder/f"{task}.non_scalar.json", dumps(unresolved))
+        print(task, len(rows), "examples", len(read(demo_path)), path, flush=True)
 
 
 if __name__ == "__main__":
