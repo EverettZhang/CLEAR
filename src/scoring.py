@@ -105,7 +105,9 @@ def extract(task, raw):
             raise ValueError("Expected one label field")
         return CODES[task][obj["label"]]
     tags = re.findall(r"<ans>(.*?)</ans>", raw, re.I | re.S)
-    return tags[-1].strip() if tags else ""
+    if not tags:
+        raise ValueError("Missing complete <ans>...</ans> answer")
+    return tags[-1].strip()
 
 
 def grade(task, pred, gold, ma, mb, missing=0):

@@ -135,8 +135,14 @@ class Decision:
 
 def membership(N, S):
     S = np.asarray(S, dtype=int)
-    if S.ndim != 1 or len(S) >= N or np.any((S < 0) | (S >= N)) or len(np.unique(S)) != len(S):
-        raise ValueError("Expected an ordered sample without replacement, n < N")
+    if S.ndim != 1:
+        raise ValueError("Audit sample must be one-dimensional")
+    if len(S) >= N:
+        raise ValueError(f"Audit sample too large: n={len(S)} must be less than N={N}")
+    if np.any((S < 0) | (S >= N)):
+        raise ValueError(f"Audit sample index outside [0, N) for N={N}")
+    if len(np.unique(S)) != len(S):
+        raise ValueError("Audit sample must not contain duplicate indices")
     mask = np.zeros(N, bool)
     mask[S] = True
     return mask

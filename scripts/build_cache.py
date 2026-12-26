@@ -6,7 +6,7 @@ from pathlib import Path
 import _env
 import numpy as np
 from src.core import membership, route
-from src.scoring import CLASSES, TASKS, l1_record
+from src.scoring import CLASSES, TASKS, extract, l1_record
 from tools.cache import PAIRS, append, assemble, batch, dumps, index, path_for, read, resume, save, write
 from tools.prompts import prompt
 
@@ -31,6 +31,35 @@ def engine(args):
         effort = {"terra": "xhigh", "swap": "high"}.get(args.role)
     return API(model, provider, None if effort == "off" else effort,
                args.workers, args.max_tokens)
+
+
+def validate_complete_records(task, data, path):
+    """Reject incomplete or internally inconsistent QA cache rows before freeze."""
+    if task in CLASSES:
+        return
+    for uid, record in data.items():
+        try:
+            extracted = extract(task, record.get("raw_output", ""))
+        except ValueError as exc:
+            raise ValueError(f"{path}: invalid answer tag/prediction for id {uid}") from exc
+        if extracted != record.get("pred"):
+            raise ValueError(f"{path}: invalid answer tag/prediction for id {uid}")
+
+
+def validate_cache_alignment(cache_rows, rows, path):
+    """Reject duplicate, missing, extra, or reference-mismatched cache rows."""
+    data = index(cache_rows)
+    if len(data) != len(cache_rows):
+        raise ValueError(f"{path}: duplicate cache IDs")
+    expected = {row["id"]: row for row in rows}
+    if set(data) != set(expected):
+        missing = sorted(set(expected)-set(data))[:3]
+        extra = sorted(set(data)-set(expected))[:3]
+        raise ValueError(f"{path}: cache ID mismatch, missing={missing}, extra={extra}")
+    for uid, row in expected.items():
+        if data[uid].get("y_true") != row["y_true"]:
+            raise ValueError(f"{path}: reference mismatch for id {uid}")
+    return data
 
 
 def infer(args, task, rows, model=None, wanted=None):
@@ -119,9 +148,10 @@ def freeze(args):
         stages = {}
         for role in roles:
             path = cache_path(args, task, role)
-            data = index(read(path))
+            data = validate_cache_alignment(read(path), rows, path)
             if len(data) != len(rows):
                 raise ValueError(f"{path}: {len(data)}/{len(rows)} rows. Resume {role} first.")
+            validate_complete_records(task, data, path)
             stages[role] = data
             if args.prompt == "P0":
                 key = task+"/"+role

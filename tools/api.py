@@ -1,11 +1,14 @@
 """OpenAI-compatible Chat Completions, one cached response per request."""
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import logging
 import os
 import time
 
 from openai import OpenAI
 
 from src.scoring import CLASSES, schema
+
+logger = logging.getLogger(__name__)
 
 
 class API:
@@ -53,9 +56,15 @@ class API:
                        for uid, part, msg, _ in requests}
             errors = []
             for future in as_completed(pending):
-                if future.exception():
-                    errors.append(future.exception())
+                error = future.exception()
+                if error is not None:
+                    uid, part = pending[future]
+                    logger.error("API request failed model=%s task=%s id=%s part=%s error=%s",
+                                 self.model, task, uid, part, type(error).__name__)
+                    errors.append((uid, part, error))
                 else:
                     yield (*pending[future], future.result())
             if errors:
-                raise errors[0]
+                uid, part, error = errors[0]
+                raise RuntimeError(f"API request failed for {task}/{uid}/part={part} "
+                                   f"model={self.model}: {type(error).__name__}") from error
