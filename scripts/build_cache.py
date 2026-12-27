@@ -142,7 +142,7 @@ def freeze(args):
     folder = args.out or args.root/"data/cascades"
     meta_path = folder/"pricing_and_meta.json"
     meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {
-        "sampling": {}, "serial_ms": {}, "models": {}}
+        "sampling": {}, "models": {}}
     if args.prices:
         meta["prices_per_million"] = json.loads(args.prices.read_text(encoding="utf-8"))
     roles = dict.fromkeys(role for pair in args.pairs for role in PAIRS[pair])
@@ -161,7 +161,6 @@ def freeze(args):
                 meta["models"][key] = getattr(args, role)
                 meta["sampling"][key] = [[data[r["id"]][k] for k in
                     ("sampling_in", "sampling_out")] for r in rows]
-                meta["serial_ms"][key] = [v["latency_ms"] for v in data.values() if v.get("serial")]
         for pair in args.pairs:
             path = path_for(folder, task, pair, args.prompt)
             write(path, assemble(task, rows, *(stages[role] for role in PAIRS[pair])))

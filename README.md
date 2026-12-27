@@ -78,7 +78,7 @@ python scripts/plot.py results/summary_full/figures
 
 - SwapS1 将末段换为 `deepseek-v4.1-flash`，使用 `DEEPSEEK_API_KEY` 和可选的 `DEEPSEEK_BASE_URL`。SwapS2 去掉 27B。缺少可选模型或提示词缓存时，`all` 会打印跳过项。绘图脚本将完整的图组保存为 PDF 和 PNG。
 - P1、P2 分别给 qwen、qwen27、terra、freeze 加 `--prompt P1` 或 `--prompt P2`。P2 先运行 `python scripts/prepare_data.py --p2 --examples demos`。FinanceBench 的 150 条全部用于评估，需另备 `demos/FinanceBench.jsonl`，每行含 `id, split, input, output_1, output_2`，其中 `split` 为 `train`。
-- 合并时用 `--prices prices.json` 指定每百万 token 费用，格式示例为 `{"terra":{"in":1,"out":2}}`。没有实测耗时或价格时显示 TBD。
+- 合并时用 `--prices prices.json` 指定每百万 token 费用，格式示例为 `{"terra":{"in":1,"out":2}}`。没有提供价格时，费用列显示 TBD。
 - 人工复核用 `python scripts/human_audit.py export --out results/blind`。两人独立填写各自 CSV 中的 E1、E2、A1、A2、B1、B2、e。金融题另记录分子、分母、单位和期间错误，分开标记是否展示运算及运算是否正确。用 `python scripts/human_audit.py score --key results/blind/private_key.json --a A.csv --b B.csv --out results/blind` 计算七项判断的加权 κ 和 AC1。可加 `--adjudicated final.csv` 估计自动评分误差。
 
 ## 实验口径

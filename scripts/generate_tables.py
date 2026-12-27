@@ -17,7 +17,6 @@ def main():
     p.add_argument("--out", type=Path)
     p.add_argument("--data-dir", type=Path)
     p.add_argument("--human", type=Path)
-    p.add_argument("--latency", type=Path)
     p.add_argument("--bootstrap", type=int, default=10_000)
     args = p.parse_args()
     if args.power:
@@ -38,7 +37,7 @@ def main():
         report = Report(args.runs, args.bootstrap)
         if args.data_dir:
             report.data = args.data_dir
-        report.export(args.out or args.runs/"results", args.human, args.latency)
+        report.export(args.out or args.runs/"results", args.human)
     elif not args.power:
         p.error("Supply --runs or --power")
 

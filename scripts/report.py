@@ -181,7 +181,7 @@ class Report:
         rates = meta.get("prices_per_million", {}).get("terra")
         for m in ("Stage 1 only", "Stage 2 only", "Stage 3 only", "Late scan", "CLEAR", "CLEAR-CB"):
             rows = data[m]
-            total, remote, sampling, latency = [], [], [], []
+            total, remote, sampling = [], [], []
             for t, r, x in zip(TASK, rows, batches):
                 calls = np.array(r["calls"])
                 key = t+"/terra"
@@ -192,28 +192,14 @@ class Report:
                 remote.append(main.mean(axis=0))
                 if key in meta.get("sampling", {}):
                     sampling.append((main+calls[:, None]*np.array(meta["sampling"][key])).mean(axis=0))
-                serial = meta.get("serial_ms", {})
-                if m.startswith("Stage "):
-                    role = {"Stage 1 only": "qwen", "Stage 2 only": "qwen27", "Stage 3 only": "terra"}[m]
-                    measurements = serial.get(t+"/"+role, [])
-                    if len(measurements) >= 64:
-                        latency.extend(measurements)
             def dollars(arr):
                 if not rates or len(arr) != 5:
                     return TBD
                 return round(float(np.mean(arr, axis=0) @ np.array([rates["in"], rates["out"]]))/1000, 5)
-            measured = np.asarray(self.latency.get(m, []), dtype=float)
-            if measured.size and (measured.ndim != 1 or len(measured) < 64 or
-                                  np.any(measured < 0) or not np.isfinite(measured).all()):
-                raise ValueError(f"{m} needs at least 64 nonnegative finite measurements")
             tin, tout = np.mean(total, axis=0)
             self.tables["app_cost"].append({"Method": m, "Saved": pct(mean(rows, "saved")),
                 "Tok.": pct(mean(rows, "tok")), "In/it": round(tin, 1), "Out/it": round(tout, 1),
                 "$/1k": dollars(remote), "Tot.$/1k": dollars(sampling),
-                "ms/it": (round(float(np.median(measured)), 2) if measured.size else
-                          round(float(np.median(latency)), 2) if len(latency) >= 320 else TBD),
-                "ms_source": ("measured E2E" if measured.size else
-                              "serial main" if len(latency) >= 320 else TBD),
                 "CPU ms/batch": round(mean(rows, "ms"), 3), "Dcl": round(mean(rows, "closers"), 2)})
 
     def variants(self):
@@ -490,8 +476,7 @@ class Report:
                         Gated_error=pct(r["gated_error"]) if "gated_error" in r else "",
                         Signed_excess=r.get("excess", "")))
 
-    def export(self, folder, human=None, latency=None):
-        self.latency = json.loads(latency.read_text(encoding="utf-8")) if latency else {}
+    def export(self, folder, human=None):
         self.main()
         self.variants()
         self.diagnostics()
