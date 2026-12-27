@@ -1,0 +1,36 @@
+SST-2 qwen cached 0 / 1
+INFO 12-27 16:38:35 [utils.py:233] non-default args: {'seed': 2026, 'max_model_len': 8192, 'enable_prefix_caching': True, 'disable_log_stats': True, 'generation_config': 'vllm', 'model': '$HOME/clear/models/Qwen3.5-4B'}
+INFO 12-27 16:38:35 [model.py:549] Resolved architecture: Qwen3_5ForConditionalGeneration
+Traceback (most recent call last):
+  File "$HOME/clear/live/scripts/build_cache.py", line 212, in <module>
+    main()
+  File "$HOME/clear/live/scripts/build_cache.py", line 208, in main
+    model, _ = infer(args, task, rows, model)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "$HOME/clear/live/scripts/build_cache.py", line 93, in infer
+    model = model or engine(args)
+                     ^^^^^^^^^^^^
+  File "$HOME/clear/live/scripts/build_cache.py", line 26, in engine
+    return VLLM(model, args.tp, args.context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "$HOME/clear/live/tools/vllm_infer.py", line 13, in __init__
+    self.llm = LLM(model=model, tensor_parallel_size=tp, max_model_len=context,
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "$HOME/clear/.venv/lib/python3.11/site-packages/vllm/entrypoints/llm.py", line 382, in __init__
+    self.llm_engine = LLMEngine.from_engine_args(
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "$HOME/clear/.venv/lib/python3.11/site-packages/vllm/v1/engine/llm_engine.py", line 169, in from_engine_args
+    vllm_config = engine_args.create_engine_config(usage_context)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "$HOME/clear/.venv/lib/python3.11/site-packages/vllm/engine/arg_utils.py", line 1549, in create_engine_config
+    model_config = self.create_model_config()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "$HOME/clear/.venv/lib/python3.11/site-packages/vllm/engine/arg_utils.py", line 1398, in create_model_config
+    return ModelConfig(
+           ^^^^^^^^^^^^
+  File "$HOME/clear/.venv/lib/python3.11/site-packages/pydantic/_internal/_dataclasses.py", line 121, in __init__
+    s.__pydantic_validator__.validate_python(ArgsKwargs(args, kwargs), self_instance=s)
+pydantic_core._pydantic_core.ValidationError: 1 validation error for ModelConfig
+  Value error, invalid literal for int() with base 10: '[uuid]' [type=value_error, input_value=ArgsKwargs((), {'model': ...nderer_num_workers': 1}), input_type=ArgsKwargs]
+    For further information visit https://errors.pydantic.dev/2.14/v/value_error
+srun: error: [private]: task 0: Exited with exit code 1

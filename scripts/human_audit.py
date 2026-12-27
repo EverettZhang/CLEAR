@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import _env
 import numpy as np
-from tools.cache import dumps, index, save, read
+from tools.cache import dumps, index, l1_path, save, read
 from src.scoring import TASKS, CLASSES, FIN, bonus
 from report import csv_string
 
@@ -20,7 +20,7 @@ def export(args):
     pack, key = [], []
     for task, (N, _) in TASKS.items():
         base = read(args.root/"data/l0_datasets"/f"{task}.jsonl")
-        a, b = [index(read(args.root/"data/l1_cache"/f"{task}__{role}__{model}__{args.prompt}.jsonl"))
+        a, b = [index(read(l1_path(args.root, task, role, model, args.prompt)))
                 for role, model in (("qwen", args.left), ("terra", args.right))]
         if not (len(base) == N and index(base).keys() == a.keys() == b.keys()):
             raise ValueError("Incomplete or misaligned input")

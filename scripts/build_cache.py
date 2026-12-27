@@ -6,17 +6,16 @@ from pathlib import Path
 import _env
 import numpy as np
 from src.core import membership, route
-from src.scoring import CLASSES, JOINT_TASKS, TASKS, extract, l1_record
-from tools.cache import PAIRS, append, assemble, batch, dumps, index, path_for, read, resume, save, write
+from src.scoring import CLASSES, JOINT_TASKS, SAMPLES, TASKS, extract, l1_record
+from tools.cache import PAIRS, append, assemble, batch, dumps, index, l1_path, path_for, read, resume, save, write
 from tools.prompts import prompt
 
 MODELS = {"qwen": "Qwen/Qwen3.5-4B", "qwen27": "Qwen/Qwen3.5-27B",
-          "terra": "gpt-6.1-terra", "swap": "deepseek-v4.1-pro"}
+          "terra": "gpt-6.1-terra", "swap": "deepseek-v4.1-flash"}
 
 
 def cache_path(args, task, role):
-    slug = Path(getattr(args, role)).name.lower()
-    return args.root/"data/l1_cache"/f"{task}__{role}__{slug}__{args.prompt}.jsonl"
+    return l1_path(args.root, task, role, getattr(args, role), args.prompt)
 
 
 def engine(args):
@@ -38,6 +37,10 @@ def validate_complete_records(task, data, path):
     if task in CLASSES:
         return
     for uid, record in data.items():
+        if record.get("parse_failed"):
+            if record.get("pred") != "" or record.get("E") != 1 or record.get("score") != 0.0:
+                raise ValueError(f"{path}: malformed parse_failed record for id {uid}")
+            continue
         try:
             extracted = extract(task, record.get("raw_output", ""))
         except ValueError as exc:
@@ -78,8 +81,8 @@ def infer(args, task, rows, model=None, wanted=None):
     examples = read(args.root/"data/l0_datasets"/f"{task}.examples.jsonl")
     parts = {(p["id"], p["part"]): p["response"] for p in resume(journal)
              if p["id"] not in done}
-    count = 1 if task in CLASSES else 6
-    serial = args.batch_size == 1 and (count == 1 or (args.backend == "api" and args.workers == 1))
+    count = 1 + SAMPLES
+    serial = args.batch_size == 1 and args.backend == "api" and args.workers == 1
     with path.open("a", encoding="utf-8") as output, journal.open("a", encoding="utf-8") as log:
         for start in range(0, len(todo), args.batch_size):
             group = todo[start:start+args.batch_size]
@@ -87,7 +90,7 @@ def infer(args, task, rows, model=None, wanted=None):
             for i in group:
                 uid = rows[i]["id"]
                 msg = prompt(rows[i], task, stage, args.prompt, examples)
-                requests.extend((uid, k, msg, 2026+6*i+k) for k in range(count)
+                requests.extend((uid, k, msg, 2026+count*i+k) for k in range(count)
                                 if (uid, k) not in parts)
             if requests:
                 model = model or engine(args)

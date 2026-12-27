@@ -1,0 +1,131 @@
+[FinQA terra gpt-6.1-terra P2] total=1147 target=618 cached_ok=0 prev_fail=0 todo=618
+  [cache] FinQA cached_in=665223/862002 (77.2%)
+[FinQA terra P2] 21 ok, 0 fail (21/618 todo, 0.34 item/s, ETA 1778s, tok_in=862002 cached=665223 tok_out=15924)
+  [cache] FinQA cached_in=678248/866640 (78.3%)
+[FinQA terra P2] 42 ok, 0 fail (42/618 todo, 0.34 item/s, ETA 1683s, tok_in=1728642 cached=1343471 tok_out=33652)
+  [cache] FinQA cached_in=675776/867654 (77.9%)
+[FinQA terra P2] 63 ok, 0 fail (63/618 todo, 0.37 item/s, ETA 1519s, tok_in=2596296 cached=2019247 tok_out=49954)
+  [cache] FinQA cached_in=672745/850758 (79.1%)
+[FinQA terra P2] 84 ok, 0 fail (84/618 todo, 0.35 item/s, ETA 1518s, tok_in=3447054 cached=2691992 tok_out=69113)
+  [cache] FinQA cached_in=696748/875640 (79.6%)
+[FinQA terra P2] 105 ok, 0 fail (105/618 todo, 0.33 item/s, ETA 1544s, tok_in=4322694 cached=3388740 tok_out=89663)
+  [cache] FinQA cached_in=700002/866430 (80.8%)
+[FinQA terra P2] 126 ok, 0 fail (126/618 todo, 0.31 item/s, ETA 1579s, tok_in=5189124 cached=4088742 tok_out=113279)
+  [cache] FinQA cached_in=706079/875904 (80.6%)
+[FinQA terra P2] 147 ok, 0 fail (147/618 todo, 0.28 item/s, ETA 1671s, tok_in=6065028 cached=4794821 tok_out=141623)
+  [cache] FinQA cached_in=61005/81096 (75.2%)
+  [api_err] FinQA CB/2008/page_229.pdf-3 part=0 APIStatusError status=402
+  [api_err] FinQA C/2008/page_22.pdf-3 part=0 APIStatusError status=402
+  [api_err] FinQA BLL/2006/page_67.pdf-1 part=0 APIStatusError status=402
+  [api_err] FinQA FIS/2016/page_9.pdf-1 part=0 APIStatusError status=402
+  [api_err] FinQA C/2008/page_22.pdf-1 part=0 APIStatusError status=402
+  [api_err] FinQA GS/2013/page_63.pdf-3 part=0 APIStatusError status=402
+  [api_err] FinQA HIG/2011/page_53.pdf-4 part=0 APIStatusError status=402
+  [api_err] FinQA GPN/2010/page_89.pdf-1 part=0 APIStatusError status=402
+  [api_err] FinQA TMUS/2017/page_29.pdf-1 part=0 APIStatusError status=402
+  [api_err] FinQA HIG/2004/page_140.pdf-2 part=0 APIStatusError status=402
+  [api_err] FinQA BLL/2010/page_37.pdf-4 part=0 APIStatusError status=402
+  [api_err] FinQA HOLX/2007/page_126.pdf-1 part=0 APIStatusError status=402
+  [api_err] FinQA GS/2013/page_149.pdf-1 part=0 APIStatusError status=402
+  [api_err] FinQA CDNS/2015/page_30.pdf-1 part=0 APIStatusError status=402
+  [api_err] FinQA AWK/2012/page_117.pdf-3 part=0 APIStatusError status=402
+  [api_err] FinQA AAL/2014/page_15.pdf-1 part=0 APIStatusError status=402
+  [api_err] FinQA INTC/2015/page_41.pdf-3 part=0 APIStatusError status=402
+  [api_err] FinQA DRE/2008/page_46.pdf-4 part=0 APIStatusError status=402
+  [api_err] FinQA CB/2008/page_229.pdf-3 part=1 APIStatusError status=402
+  [api_err] FinQA CB/2008/page_229.pdf-3 part=2 APIStatusError status=402
+  [api_err] FinQA BLK/2014/page_120.pdf-1 part=0 APIStatusError status=402
+  [api_err] FinQA C/2018/page_175.pdf-1 part=0 APIStatusError status=402
+  [api_err] FinQA GS/2013/page_85.pdf-3 part=0 APIStatusError status=402
+  [api_err] FinQA CB/2008/page_229.pdf-3 part=5 APIStatusError status=402
+  [api_err] FinQA CB/2008/page_229.pdf-3 part=3 APIStatusError status=402
+  [api_err] FinQA C/2008/page_22.pdf-3 part=2 APIStatusError status=402
+  [api_err] FinQA C/2008/page_22.pdf-3 part=3 APIStatusError status=402
+  [api_err] FinQA CB/2008/page_229.pdf-3 part=4 APIStatusError status=402
+  [api_err] FinQA C/2008/page_22.pdf-3 part=1 APIStatusError status=402
+  [api_err] FinQA C/2008/page_22.pdf-3 part=5 APIStatusError status=402
+  [api_err] FinQA BLL/2006/page_67.pdf-1 part=1 APIStatusError status=402
+  [api_err] FinQA BLL/2006/page_67.pdf-1 part=2 APIStatusError status=402
+  [api_err] FinQA BLL/2006/page_67.pdf-1 part=3 APIStatusError status=402
+  [api_err] FinQA C/2008/page_22.pdf-3 part=4 APIStatusError status=402
+  [api_err] FinQA BLL/2006/page_67.pdf-1 part=4 APIStatusError status=402
+  [api_err] FinQA BLL/2006/page_67.pdf-1 part=5 APIStatusError status=402
+  [api_err] FinQA FIS/2016/page_9.pdf-1 part=1 APIStatusError status=402
+  [api_err] FinQA FIS/2016/page_9.pdf-1 part=3 APIStatusError status=402
+  [api_err] FinQA FIS/2016/page_9.pdf-1 part=4 APIStatusError status=402
+  [api_err] FinQA FIS/2016/page_9.pdf-1 part=2 APIStatusError status=402
+  [api_err] FinQA FIS/2016/page_9.pdf-1 part=5 APIStatusError status=402
+  [api_err] FinQA C/2008/page_22.pdf-1 part=1 APIStatusError status=402
+  [api_err] FinQA C/2008/page_22.pdf-1 part=4 APIStatusError status=402
+  [api_err] FinQA C/2008/page_22.pdf-1 part=5 APIStatusError status=402
+  [api_err] FinQA GS/2013/page_63.pdf-3 part=1 APIStatusError status=402
+  [api_err] FinQA GS/2013/page_63.pdf-3 part=3 APIStatusError status=402
+  [api_err] FinQA C/2008/page_22.pdf-1 part=2 APIStatusError status=402
+  [api_err] FinQA GS/2013/page_63.pdf-3 part=2 APIStatusError status=402
+  [api_err] FinQA GS/2013/page_63.pdf-3 part=4 APIStatusError status=402
+  [api_err] FinQA C/2008/page_22.pdf-1 part=3 APIStatusError status=402
+  [api_err] FinQA GS/2013/page_63.pdf-3 part=5 APIStatusError status=402
+  [api_err] FinQA HIG/2011/page_53.pdf-4 part=1 APIStatusError status=402
+  [api_err] FinQA HIG/2011/page_53.pdf-4 part=2 APIStatusError status=402
+  [api_err] FinQA HIG/2011/page_53.pdf-4 part=3 APIStatusError status=402
+  [api_err] FinQA GPN/2010/page_89.pdf-1 part=2 APIStatusError status=402
+  [api_err] FinQA GPN/2010/page_89.pdf-1 part=3 APIStatusError status=402
+  [api_err] FinQA GPN/2010/page_89.pdf-1 part=4 APIStatusError status=402
+  [api_err] FinQA GPN/2010/page_89.pdf-1 part=5 APIStatusError status=402
+  [api_err] FinQA GPN/2010/page_89.pdf-1 part=1 APIStatusError status=402
+  [api_err] FinQA TMUS/2017/page_29.pdf-1 part=1 APIStatusError status=402
+  [api_err] FinQA TMUS/2017/page_29.pdf-1 part=2 APIStatusError status=402
+  [api_err] FinQA HIG/2011/page_53.pdf-4 part=5 APIStatusError status=402
+  [api_err] FinQA HIG/2011/page_53.pdf-4 part=4 APIStatusError status=402
+  [api_err] FinQA TMUS/2017/page_29.pdf-1 part=3 APIStatusError status=402
+  [api_err] FinQA HIG/2004/page_140.pdf-2 part=1 APIStatusError status=402
+  [api_err] FinQA TMUS/2017/page_29.pdf-1 part=5 APIStatusError status=402
+  [api_err] FinQA HIG/2004/page_140.pdf-2 part=2 APIStatusError status=402
+  [api_err] FinQA HIG/2004/page_140.pdf-2 part=3 APIStatusError status=402
+  [api_err] FinQA HIG/2004/page_140.pdf-2 part=4 APIStatusError status=402
+  [api_err] FinQA TMUS/2017/page_29.pdf-1 part=4 APIStatusError status=402
+  [api_err] FinQA HIG/2004/page_140.pdf-2 part=5 APIStatusError status=402
+  [api_err] FinQA BLL/2010/page_37.pdf-4 part=3 APIStatusError status=402
+  [api_err] FinQA BLL/2010/page_37.pdf-4 part=4 APIStatusError status=402
+  [api_err] FinQA BLL/2010/page_37.pdf-4 part=5 APIStatusError status=402
+  [api_err] FinQA BLL/2010/page_37.pdf-4 part=1 APIStatusError status=402
+  [api_err] FinQA BLL/2010/page_37.pdf-4 part=2 APIStatusError status=402
+  [api_err] FinQA HOLX/2007/page_126.pdf-1 part=3 APIStatusError status=402
+  [api_err] FinQA HOLX/2007/page_126.pdf-1 part=4 APIStatusError status=402
+  [api_err] FinQA HOLX/2007/page_126.pdf-1 part=1 APIStatusError status=402
+  [api_err] FinQA HOLX/2007/page_126.pdf-1 part=2 APIStatusError status=402
+  [api_err] FinQA GS/2013/page_149.pdf-1 part=1 APIStatusError status=402
+  [api_err] FinQA GS/2013/page_149.pdf-1 part=3 APIStatusError status=402
+  [api_err] FinQA GS/2013/page_149.pdf-1 part=4 APIStatusError status=402
+  [api_err] FinQA HOLX/2007/page_126.pdf-1 part=5 APIStatusError status=402
+  [api_err] FinQA GS/2013/page_149.pdf-1 part=5 APIStatusError status=402
+  [api_err] FinQA CDNS/2015/page_30.pdf-1 part=2 APIStatusError status=402
+  [api_err] FinQA GS/2013/page_149.pdf-1 part=2 APIStatusError status=402
+  [api_err] FinQA AWK/2012/page_117.pdf-3 part=1 APIStatusError status=402
+  [api_err] FinQA CDNS/2015/page_30.pdf-1 part=5 APIStatusError status=402
+  [api_err] FinQA CDNS/2015/page_30.pdf-1 part=1 APIStatusError status=402
+  [api_err] FinQA CDNS/2015/page_30.pdf-1 part=3 APIStatusError status=402
+  [api_err] FinQA CDNS/2015/page_30.pdf-1 part=4 APIStatusError status=402
+  [api_err] FinQA AWK/2012/page_117.pdf-3 part=2 APIStatusError status=402
+  [api_err] FinQA AWK/2012/page_117.pdf-3 part=4 APIStatusError status=402
+  [api_err] FinQA AWK/2012/page_117.pdf-3 part=3 APIStatusError status=402
+  [api_err] FinQA AAL/2014/page_15.pdf-1 part=2 APIStatusError status=402
+  [api_err] FinQA AAL/2014/page_15.pdf-1 part=4 APIStatusError status=402
+  [api_err] FinQA AWK/2012/page_117.pdf-3 part=5 APIStatusError status=402
+  [api_err] FinQA AAL/2014/page_15.pdf-1 part=1 APIStatusError status=402
+  [api_err] FinQA AAL/2014/page_15.pdf-1 part=3 APIStatusError status=402
+  [api_err] FinQA INTC/2015/page_41.pdf-3 part=2 APIStatusError status=402
+  [api_err] FinQA INTC/2015/page_41.pdf-3 part=3 APIStatusError status=402
+  [api_err] FinQA AAL/2014/page_15.pdf-1 part=5 APIStatusError status=402
+  [api_err] FinQA INTC/2015/page_41.pdf-3 part=1 APIStatusError status=402
+  [api_err] FinQA INTC/2015/page_41.pdf-3 part=5 APIStatusError status=402
+  [api_err] FinQA DRE/2008/page_46.pdf-4 part=4 APIStatusError status=402
+  [api_err] FinQA INTC/2015/page_41.pdf-3 part=4 APIStatusError status=402
+  [api_err] FinQA DRE/2008/page_46.pdf-4 part=1 APIStatusError status=402
+  [api_err] FinQA DRE/2008/page_46.pdf-4 part=3 APIStatusError status=402
+  [api_err] FinQA DRE/2008/page_46.pdf-4 part=2 APIStatusError status=402
+  [api_err] FinQA DRE/2008/page_46.pdf-4 part=5 APIStatusError status=402
+  [api_err] FinQA BLK/2014/page_120.pdf-1 part=1 APIStatusError status=402
+  [api_err] FinQA BLK/2014/page_120.pdf-1 part=2 APIStatusError status=402
+  [api_err] FinQA BLK/2014/page_120.pdf-1 part=3 APIStatusError status=402
+[FinQA terra P2] 147 ok, 21 fail (168/618 todo, 0.31 item/s, ETA 1435s, tok_in=6146124 cached=4855826 tok_out=143830)

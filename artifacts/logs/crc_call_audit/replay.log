@@ -1,0 +1,7 @@
+FinQA matched 229400 decisions
+FinanceBench matched 30000 decisions
+HotpotQA matched 200000 decisions
+SST-2 matched 174400 decisions
+AGNews matched 200000 decisions
+Mean {'clear_saved_pct': np.float64(48.45309), 'late_saved_pct': np.float64(53.51953), 'original_call_pct': np.float64(69.09512), 'avoidable_call_pct': np.float64(10.27854), 'original_tok_saved_pct': np.float64(30.86749), 'precheck_tok_saved_pct': np.float64(41.16741), 'late_usd_1k': np.float64(33.52874), 'original_usd_1k': np.float64(25.0266), 'precheck_usd_1k': np.float64(20.81574), 'only_review_feasible_pct': np.float64(25.1)}
+API savings (%) [np.float64(25.35778), np.float64(37.91672)]

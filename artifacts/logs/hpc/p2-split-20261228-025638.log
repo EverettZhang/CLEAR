@@ -1,0 +1,25 @@
+data/l1_cache/HotpotQA__terra__gpt-6.1-terra__P2.jsonl 447
+data/l1_cache/HotpotQA__terra__gpt-6.1-terra__P2.parts.jsonl 2763
+data/l1_cache/HotpotQA__terra__gpt-6.1-terra__P2.failures.jsonl 1
+data/l1_cache/FinQA__terra__gpt-6.1-terra__P2.jsonl 273
+data/l1_cache/FinQA__terra__gpt-6.1-terra__P2.parts.jsonl 1694
+data/l1_cache/FinQA__terra__gpt-6.1-terra__P2.failures.jsonl 21
+HotpotQA a 138 cached parts 20
+HotpotQA b 138 cached parts 20
+HotpotQA c 138 cached parts 18
+HotpotQA d 138 cached parts 23
+FinQA a 219 cached parts 19
+FinQA b 219 cached parts 18
+FinQA c 218 cached parts 10
+FinQA d 218 cached parts 9
+1187131 logs/terra-P2-a-20261228-025638.log
+1187132 logs/terra-P2-b-20261228-025638.log
+1187133 logs/terra-P2-c-20261228-025638.log
+1187134 logs/terra-P2-d-20261228-025638.log
+exit [-15, -15, -15, -15]
+data/l1_cache/HotpotQA__terra__gpt-6.1-terra__P2.jsonl 723
+data/l1_cache/HotpotQA__terra__gpt-6.1-terra__P2.parts.jsonl 4379
+data/l1_cache/HotpotQA__terra__gpt-6.1-terra__P2.failures.jsonl 1
+data/l1_cache/FinQA__terra__gpt-6.1-terra__P2.jsonl 483
+data/l1_cache/FinQA__terra__gpt-6.1-terra__P2.parts.jsonl 3270
+data/l1_cache/FinQA__terra__gpt-6.1-terra__P2.failures.jsonl 25

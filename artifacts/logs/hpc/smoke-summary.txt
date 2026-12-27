@@ -1,0 +1,11 @@
+AGNews__qwen__qwen3.5-4b__P0.jsonl calls 1 tokens 130 6 ms 103
+FinQA__qwen__qwen3.5-4b__P0.jsonl calls 6 tokens 4524 334 ms 1098
+FinanceBench__qwen__qwen3.5-4b__P0.jsonl calls 6 tokens 1278 629 ms 4178
+HotpotQA__qwen__qwen3.5-4b__P0.jsonl calls 6 tokens 2016 66 ms 309
+HotpotQA__terra__gpt-6.1-terra__P0.jsonl calls 6 tokens 32958 297 ms 15421
+SST-2__qwen__qwen3.5-4b__P0.jsonl calls 1 tokens 61 6 ms 1647
+AGNews.jsonl 1000 1000 all rows equal True
+FinQA.jsonl 1147 1147 all rows equal True
+FinanceBench.jsonl 150 150 all rows equal True
+HotpotQA.jsonl 1000 1000 all rows equal True
+SST-2.jsonl 872 872 all rows equal True

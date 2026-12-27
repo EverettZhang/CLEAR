@@ -1,0 +1,15 @@
+finance__FinanceBench__Primary original draws 200 cached 0 Saved 0.0614
+finance__FinanceBench__Primary normalized draws 200 cached 0 Saved 0.066
+finance__FinQA__Primary original draws 200 cached 0 Saved 0.3493
+finance__FinanceBench__Primary extended draws 200 cached 0 Saved 0.0614
+finance__FinanceBench__Primary no_credit draws 200 cached 0 Saved 0.0394
+finance__FinanceBench__Primary credit=1.0 draws 200 cached 0 Saved 0.0537
+finance__FinanceBench__Primary credit=1.7 draws 200 cached 0 Saved 0.0394
+finance__FinanceBench__Primary allocation draws 200 cached 0 Saved 0.0
+Saved finance__FinanceBench__Primary
+finance__FinQA__Primary extended draws 200 cached 0 Saved 0.3321
+finance__FinQA__Primary no_credit draws 200 cached 0 Saved 0.26
+finance__FinQA__Primary credit=1.0 draws 200 cached 0 Saved 0.4286
+finance__FinQA__Primary credit=1.7 draws 200 cached 0 Saved 0.3879
+finance__FinQA__Primary allocation draws 200 cached 0 Saved 0.2164
+Saved finance__FinQA__Primary

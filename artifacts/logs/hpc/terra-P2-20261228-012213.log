@@ -1,0 +1,59 @@
+[SST-2 terra gpt-6.1-terra P2] total=872 target=872 cached_ok=596 prev_fail=0 todo=276
+  [cache] SST-2 cached_in=3479/4266 (81.6%)
+[SST-2 terra P2] 660 ok, 0 fail (64/276 todo, 27.24 item/s, ETA 8s, tok_in=4266 cached=3479 tok_out=22)
+  [cache] SST-2 cached_in=1356550/1612722 (84.1%)
+[SST-2 terra P2] 724 ok, 0 fail (128/276 todo, 0.71 item/s, ETA 208s, tok_in=1616988 cached=1360029 tok_out=13519)
+  [cache] SST-2 cached_in=1471057/1638402 (89.8%)
+[SST-2 terra P2] 788 ok, 0 fail (192/276 todo, 0.55 item/s, ETA 153s, tok_in=3255390 cached=2831086 tok_out=26259)
+  [cache] SST-2 cached_in=1533021/1638534 (93.6%)
+[SST-2 terra P2] 852 ok, 0 fail (256/276 todo, 0.48 item/s, ETA 42s, tok_in=4893924 cached=4364107 tok_out=41606)
+  [cache] SST-2 cached_in=482141/512340 (94.1%)
+[SST-2 terra P2] 872 ok, 0 fail (276/276 todo, 0.44 item/s, ETA 0s, tok_in=5406264 cached=4846248 tok_out=45019)
+[AGNews terra gpt-6.1-terra P2] total=1000 target=1000 cached_ok=0 prev_fail=0 todo=1000
+  [cache] AGNews cached_in=1252210/1522723 (82.2%)
+  [api_err] AGNews test-3180 part=1 APIStatusError status=402
+  [api_err] AGNews test-3180 part=2 APIStatusError status=402
+  [api_err] AGNews test-3180 part=3 APIStatusError status=402
+  [api_err] AGNews test-3180 part=4 APIStatusError status=402
+  [api_err] AGNews test-3180 part=5 APIStatusError status=402
+  [api_err] AGNews test-5271 part=1 APIStatusError status=402
+  [api_err] AGNews test-5271 part=2 APIStatusError status=402
+  [api_err] AGNews test-5271 part=3 APIStatusError status=402
+  [api_err] AGNews test-5271 part=4 APIStatusError status=402
+  [api_err] AGNews test-5271 part=5 APIStatusError status=402
+  [api_err] AGNews test-7276 part=1 APIStatusError status=402
+  [api_err] AGNews test-7276 part=2 APIStatusError status=402
+  [api_err] AGNews test-7276 part=3 APIStatusError status=402
+  [api_err] AGNews test-7276 part=4 APIStatusError status=402
+  [api_err] AGNews test-7276 part=5 APIStatusError status=402
+  [api_err] AGNews test-7009 part=1 APIStatusError status=402
+  [api_err] AGNews test-7009 part=2 APIStatusError status=402
+  [api_err] AGNews test-7009 part=3 APIStatusError status=402
+  [api_err] AGNews test-7009 part=4 APIStatusError status=402
+  [api_err] AGNews test-7009 part=5 APIStatusError status=402
+  [api_err] AGNews test-3052 part=1 APIStatusError status=402
+  [api_err] AGNews test-3052 part=2 APIStatusError status=402
+  [api_err] AGNews test-3052 part=3 APIStatusError status=402
+  [api_err] AGNews test-3052 part=4 APIStatusError status=402
+  [api_err] AGNews test-3052 part=5 APIStatusError status=402
+  [api_err] AGNews test-1953 part=1 APIStatusError status=402
+  [api_err] AGNews test-1953 part=2 APIStatusError status=402
+  [api_err] AGNews test-1953 part=3 APIStatusError status=402
+  [api_err] AGNews test-1953 part=4 APIStatusError status=402
+  [api_err] AGNews test-1953 part=5 APIStatusError status=402
+  [api_err] AGNews test-795 part=1 APIStatusError status=402
+  [api_err] AGNews test-795 part=2 APIStatusError status=402
+  [api_err] AGNews test-795 part=3 APIStatusError status=402
+  [api_err] AGNews test-795 part=4 APIStatusError status=402
+  [api_err] AGNews test-795 part=5 APIStatusError status=402
+  [api_err] AGNews test-560 part=1 APIStatusError status=402
+  [api_err] AGNews test-560 part=2 APIStatusError status=402
+  [api_err] AGNews test-560 part=3 APIStatusError status=402
+  [api_err] AGNews test-560 part=4 APIStatusError status=402
+  [api_err] AGNews test-560 part=5 APIStatusError status=402
+  [api_err] AGNews test-2116 part=1 APIStatusError status=402
+  [api_err] AGNews test-2116 part=2 APIStatusError status=402
+  [api_err] AGNews test-2116 part=3 APIStatusError status=402
+  [api_err] AGNews test-2116 part=5 APIStatusError status=402
+  [api_err] AGNews test-2116 part=4 APIStatusError status=402
+[AGNews terra P2] 55 ok, 9 fail (64/1000 todo, 0.42 item/s, ETA 2240s, tok_in=1522723 cached=1252210 tok_out=10729)

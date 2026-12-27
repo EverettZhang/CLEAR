@@ -1,0 +1,3 @@
+[FinQA swap deepseek-v4.1-flash P0] total=1147 target=1147 cached_ok=939 prev_fail=0 todo=208
+  [cache] FinQA cached_in=2048/3312 (61.8%)
+[FinQA swap P0] 987 ok, 0 fail (48/208 todo, 1.81 item/s, ETA 88s, tok_in=3312 cached=2048 tok_out=6805)

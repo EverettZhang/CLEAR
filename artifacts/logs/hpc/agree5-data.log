@@ -1,0 +1,7 @@
+FinQA 1147 unique IDs, downloaded data match, masks match, P0 early and later prompts OK
+FinanceBench 150 unique IDs, downloaded data match, masks match, P0 early and later prompts OK
+HotpotQA 1000 unique IDs, downloaded data match, masks match, P0 early and later prompts OK
+SST-2 872 unique IDs, downloaded data match, masks match, P0 early and later prompts OK
+AGNews 1000 unique IDs, downloaded data match, masks match, P0 early and later prompts OK
+Qwen3.5-4B 2 shards found, bytes 9319828096
+Qwen3.5-27B 11 shards found, bytes 55563022432

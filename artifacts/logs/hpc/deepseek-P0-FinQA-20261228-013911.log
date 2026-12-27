@@ -1,0 +1,11 @@
+[FinQA swap deepseek-v4.1-flash P0] total=1147 target=1147 cached_ok=987 prev_fail=0 todo=160
+  [cache] FinQA cached_in=1244/1502 (82.8%)
+[FinQA swap P0] 1035 ok, 0 fail (48/160 todo, 0.21 item/s, ETA 535s, tok_in=1502 cached=1244 tok_out=1109)
+  [cache] FinQA cached_in=209292/289434 (72.3%)
+[FinQA swap P0] 1083 ok, 0 fail (96/160 todo, 0.11 item/s, ETA 608s, tok_in=319806 cached=210536 tok_out=290257)
+  [cache] FinQA cached_in=155106/260679 (59.5%)
+[FinQA swap P0] 1131 ok, 0 fail (144/160 todo, 0.10 item/s, ETA 158s, tok_in=632840 cached=365642 tok_out=516709)
+  [cache] FinQA cached_in=50304/76546 (65.7%)
+[FinQA swap P0] 1147 ok, 0 fail (160/160 todo, 0.10 item/s, ETA 0s, tok_in=729421 cached=415946 tok_out=647549)
+=== SUMMARY (swap deepseek-v4.1-flash P0, 1616.3s) ===
+  FinQA        ok=1147/1147 fail=0

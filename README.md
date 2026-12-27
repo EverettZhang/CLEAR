@@ -5,6 +5,8 @@
 - `src/` 放路由算法、14 个比较方法和评分规则。
 - `tools/` 放 vLLM、OpenAI 兼容 API、提示词和 JSONL 缓存。
 - `scripts/` 放数据准备、推理、实验、出表、绘图和人工复核脚本。
+- [实验结果与复现说明](artifacts/README.md) 包含 P0、P1、P2 的原始问答、逐次采样、运行日志和离线结果。[提示词对比表](artifacts/results/prompt_sensitivity.csv) 汇总各任务 200 轮审核节省率。
+- [缓存回放](RECOVERY.md) 记录 Late scan lazy、CLEAR-Recover 和 CLEAR-Rank 的分任务结果与配对比较。
 
 ## 先跑 CPU 示例
 
@@ -21,7 +23,7 @@ python scripts/generate_tables.py --runs results/overlap
 
 ## 主实验
 
-在 GPU 环境另装 `python -m pip install vllm`。API 使用 Chat Completions，从环境变量 `OPENAI_API_KEY` 和可选的 `OPENAI_BASE_URL` 读取配置。分类要求返回类别 token 的 logprob，建议先给推理命令加 `--tasks SST-2 --limit 1` 确认端点支持。
+在 GPU 环境另装 `python -m pip install vllm`。API 使用 Chat Completions，从环境变量 `OPENAI_API_KEY` 和可选的 `OPENAI_BASE_URL` 读取配置。分类只要求返回指定 JSON 标签，无需 `logprobs`。
 
 ```bash
 python scripts/prepare_data.py
@@ -36,7 +38,8 @@ python scripts/generate_tables.py --runs results/main --out results/summary
 在 `results/summary/index.csv` 查表。`tables/main_exp.csv` 对应主表的 14 个基线和 5 个 CLEAR 变体。`.tex` 是按列导出的数据行，论文中的分组、表头和注释单独保留。单任务可给准备、推理、合并和实验都加 `--tasks AGNews`，结果看 `tables/per_task.csv`。跨版本修改路由或统计后请用新的 `--out` 目录，避免续用旧轮次。
 
 - 本地权重用 `--qwen /path/to/weights` 或 `--qwen27 /path/to/weights`，服务端模型名用 `--terra MODEL`。合并时传相同参数。已部署的 Qwen 可用 `--backend api`。
-- vLLM 的 `--tp` 默认 1，上下文默认由模型配置决定，`--context` 可覆盖。关闭思考模式，金融、HotpotQA 和分类的生成上限依次为 512、96 和 32 个 token。API 默认 `--workers 8 --max-tokens 16384`。问答每条取温度 0 的主回答和 5 个温度 0.7 的样本。空的 `<ans></ans>` 主答案置信度为 0，缺少完整标签时停止。分类从 JSON 类别码的 token logprob 计算概率。
+- vLLM 的 `--tp` 默认 1，上下文默认由模型配置决定，`--context` 可覆盖（HPC 用 `8192`）。关闭思考模式，金融、HotpotQA 和分类的生成上限依次为 1024、256 和 32 个 token。API 默认 `--workers 8 --max-tokens 16384`。
+- 五项任务每题每个模型均生成 1 个温度 0 的主回答和 5 个温度 0.7 的样本。置信度为与主回答一致的样本数除以 5。分类比较解析后的类别，HotpotQA 比较规范化文本，金融问答沿用数值容差。空的 `<ans></ans>` 主答案置信度为 0，缺少完整标签时停止。分类缓存及分片文件带 `__agree5` 后缀，保留旧的单次分类缓存。
 - **断点续跑直接重跑原命令。** 推理把已返回的请求和完整样本分别写入 `data/l1_cache/*.parts.jsonl` 和同目录的模型 JSONL。合并只读缓存，按原始行序写入 `data/cascades/`。CPU 每轮写入 `<out>/checkpoints/`，可以先用 `--draws 2`，再去掉该参数续到 200 轮。
 - 更换数据、同名权重、端点或解码设置时，给准备和推理脚本指定新 `--root`，实验用 `--data-dir <root>/data/cascades` 和新 `--out`。每个缓存文件同时只用一个写入进程。
 
@@ -73,7 +76,7 @@ python scripts/generate_tables.py --runs results/full --out results/summary_full
 python scripts/plot.py results/summary_full/figures
 ```
 
-- SwapS1 将末段换为 `deepseek-v4.1-pro`，使用 `DEEPSEEK_API_KEY` 和可选的 `DEEPSEEK_BASE_URL`。SwapS2 去掉 27B。缺少可选模型或提示词缓存时，`all` 会打印跳过项。绘图脚本将完整的图组保存为 PDF 和 PNG。
+- SwapS1 将末段换为 `deepseek-v4.1-flash`，使用 `DEEPSEEK_API_KEY` 和可选的 `DEEPSEEK_BASE_URL`。SwapS2 去掉 27B。缺少可选模型或提示词缓存时，`all` 会打印跳过项。绘图脚本将完整的图组保存为 PDF 和 PNG。
 - P1、P2 分别给 qwen、qwen27、terra、freeze 加 `--prompt P1` 或 `--prompt P2`。P2 先运行 `python scripts/prepare_data.py --p2 --examples demos`。FinanceBench 的 150 条全部用于评估，需另备 `demos/FinanceBench.jsonl`，每行含 `id, split, input, output_1, output_2`，其中 `split` 为 `train`。
 - 合并时用 `--prices prices.json` 指定每百万 token 费用，格式示例为 `{"terra":{"in":1,"out":2}}`。没有实测耗时或价格时显示 TBD。
 - 人工复核用 `python scripts/human_audit.py export --out results/blind`。两人独立填写各自 CSV 中的 E1、E2、A1、A2、B1、B2、e。金融题另记录分子、分母、单位和期间错误，分开标记是否展示运算及运算是否正确。用 `python scripts/human_audit.py score --key results/blind/private_key.json --a A.csv --b B.csv --out results/blind` 计算七项判断的加权 κ 和 AC1。可加 `--adjudicated final.csv` 估计自动评分误差。

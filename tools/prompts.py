@@ -40,4 +40,4 @@ def prompt(row, task, stage, variant, examples):
 
 
 def max_tokens(task):
-    return 32 if task in CLASSES else (512 if task in FIN else 96)
+    return 32 if task in CLASSES else (1024 if task in FIN else 256)

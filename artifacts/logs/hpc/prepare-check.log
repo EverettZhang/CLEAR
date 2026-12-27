@@ -1,0 +1,7 @@
+WARNING FinQA: 20 non-scalar references. Literal grading will charge E=1 on every route. See data/l0_datasets/<task>.non_scalar.json.
+FinQA 1147 examples 2 smoke/prepare/data/l0_datasets/FinQA.jsonl
+WARNING FinanceBench: 98 non-scalar references. Literal grading will charge E=1 on every route. See data/l0_datasets/<task>.non_scalar.json.
+FinanceBench 150 examples 0 smoke/prepare/data/l0_datasets/FinanceBench.jsonl
+HotpotQA 1000 examples 2 smoke/prepare/data/l0_datasets/HotpotQA.jsonl
+SST-2 872 examples 5 smoke/prepare/data/l0_datasets/SST-2.jsonl
+AGNews 1000 examples 5 smoke/prepare/data/l0_datasets/AGNews.jsonl

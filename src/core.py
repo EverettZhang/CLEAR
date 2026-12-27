@@ -160,14 +160,15 @@ def membership(N, S):
     return mask
 
 
-def scan(x, S, rank, balance, q):
+def scan(x, S, rank, balance, q, *, need=None):
     """Replay S in order. Querying a prefix balance never changes that balance."""
+    need = x.g if need is None else need
     audited = S[np.argsort(rank[S])]
     ledger = np.empty((len(audited)+1, len(balance)), dtype=np.int64)
     ledger[0] = balance
     for j, h in enumerate(audited):
         ledger[j+1] = ledger[j]
-        if (ledger[j] >= x.g[h]).all():
+        if (ledger[j] >= need[h]).all():
             ledger[j+1] -= x.loss[h, q]
     # Only a nonzero debit changes the answer to a later query.
     changed = (ledger[1:] != ledger[:-1]).any(axis=1)
@@ -379,6 +380,9 @@ def phased(x, S, mode="CB", b=None, *, floor=.8, rho=.7, alpha=.15, credit=None,
 def route(x, S, method="CLEAR", u=CAPS):
     """One audit. Action 0 = review, 1..M = model route. S is zero-based."""
     b = budget(len(S), u)
+    if method in ("CLEAR-Recover", "CLEAR-Rank", "Late scan lazy"):
+        from .recovery import Router
+        return Router(x, method).run(S, b)
     if method in ("CLEAR-Phased", "CLEAR-CB", "CLEAR-Q"):
         return phased(x, S, method.split("-")[1], b=b)
     w = Window(Grid(x), S, b)

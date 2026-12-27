@@ -1,0 +1,12 @@
+[FinQA terra gpt-6.1-terra P2] total=1147 target=218 cached_ok=0 prev_fail=0 todo=218
+  [cache] FinQA cached_in=530096/582482 (91.0%)
+[FinQA terra P2] 15 ok, 0 fail (15/218 todo, 0.09 item/s, ETA 2371s, tok_in=582482 cached=530096 tok_out=26930)
+  [cache] FinQA cached_in=527380/627894 (84.0%)
+[FinQA terra P2] 30 ok, 0 fail (30/218 todo, 0.10 item/s, ETA 1918s, tok_in=1210376 cached=1057476 tok_out=52680)
+  [cache] FinQA cached_in=585237/627894 (93.2%)
+[FinQA terra P2] 45 ok, 0 fail (45/218 todo, 0.12 item/s, ETA 1406s, tok_in=1838270 cached=1642713 tok_out=65377)
+  [cache] FinQA cached_in=545715/609534 (89.5%)
+[FinQA terra P2] 60 ok, 0 fail (60/218 todo, 0.12 item/s, ETA 1371s, tok_in=2447804 cached=2188428 tok_out=95330)
+  [cache] FinQA cached_in=495492/609144 (81.3%)
+[FinQA terra P2] 75 ok, 1 fail (75/218 todo, 0.10 item/s, ETA 1366s, tok_in=3056948 cached=2683920 tok_out=128486)
+  [cache] FinQA cached_in=509760/613668 (83.1%)

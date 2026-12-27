@@ -1,5 +1,5 @@
 """OpenAI-compatible Chat Completions, one cached response per request."""
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import logging
 import os
 import time
@@ -35,35 +35,60 @@ class API:
                 "name": "label", "strict": True, "schema": schema(task)}}
             if self.provider == "deepseek":
                 fmt = {"type": "json_object"}
-            kw.update(logprobs=True, top_logprobs=5, response_format=fmt)
+            kw["response_format"] = fmt
         start = time.perf_counter()
         res = self.client.chat.completions.create(**kw)
         ms = (time.perf_counter()-start)*1000
         choice = res.choices[0]
         if choice.finish_reason != "stop":
             raise ValueError(f"Unfinished {self.model} answer: {choice.finish_reason}")
-        tokens = []
-        if task in CLASSES:
-            if not choice.logprobs or not choice.logprobs.content:
-                raise ValueError(f"{self.model} did not return class logprobs")
-            tokens = [[t.token, t.logprob] for t in choice.logprobs.content]
-        return dict(texts=[choice.message.content], tokens=tokens, latency_ms=ms,
-                    tok_in=res.usage.prompt_tokens, tok_out=res.usage.completion_tokens)
+        usage = res.usage
+        details = usage.prompt_tokens_details
+        return dict(texts=[choice.message.content], latency_ms=ms,
+                    tok_in=usage.prompt_tokens, tok_out=usage.completion_tokens,
+                    cached_in=getattr(details, "cached_tokens", None),
+                    cache_write=getattr(details, "cache_write_tokens", None),
+                    reasoning_tokens=getattr(usage.completion_tokens_details, "reasoning_tokens", None),
+                    model=res.model, requested_effort=self.effort)
 
     def generate(self, task, requests):
+        # Let the primary request warm this question's prefix. A resumed
+        # question may already have its primary in the on-disk journal.
+        waiting = {}
+        if self.model == "gpt-6.1-terra" and self.workers > 1:
+            waiting = {uid: [] for uid, part, _, _ in requests if part == 0}
+        pending = {}
+        errors = []
+        cached = measured = 0
         with ThreadPoolExecutor(self.workers) as pool:
-            pending = {pool.submit(self.call, task, msg, part > 0): (uid, part)
-                       for uid, part, msg, _ in requests}
-            errors = []
-            for future in as_completed(pending):
-                error = future.exception()
-                if error is not None:
-                    uid, part = pending[future]
-                    logger.error("API request failed model=%s task=%s id=%s part=%s error=%s",
-                                 self.model, task, uid, part, type(error).__name__)
-                    errors.append((uid, part, error))
+            def submit(uid, part, msg):
+                pending[pool.submit(self.call, task, msg, part > 0)] = (uid, part)
+
+            for uid, part, msg, _ in requests:
+                if part and uid in waiting:
+                    waiting[uid].append((part, msg))
                 else:
-                    yield (*pending[future], future.result())
+                    submit(uid, part, msg)
+            while pending:
+                completed, _ = wait(pending, return_when=FIRST_COMPLETED)
+                for future in completed:
+                    uid, part = pending.pop(future)
+                    error = future.exception()
+                    if error is not None:
+                        logger.error("API request failed model=%s task=%s id=%s part=%s error=%s",
+                                     self.model, task, uid, part, type(error).__name__)
+                        errors.append((uid, part, error))
+                        continue
+                    result = future.result()
+                    if result["cached_in"] is not None:
+                        cached += result["cached_in"]
+                        measured += result["tok_in"]
+                    yield uid, part, result
+                    if part == 0:
+                        for k, msg in waiting.pop(uid, ()):
+                            submit(uid, k, msg)
+            if measured:
+                print(f"{task} API cached input {cached}/{measured} ({cached/measured:.1%})", flush=True)
             if errors:
                 uid, part, error = errors[0]
                 raise RuntimeError(f"API request failed for {task}/{uid}/part={part} "

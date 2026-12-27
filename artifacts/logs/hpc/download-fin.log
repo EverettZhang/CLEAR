@@ -1,0 +1,4 @@
+WARNING FinQA: 20 non-scalar references. Literal grading will charge E=1 on every route. See data/l0_datasets/<task>.non_scalar.json.
+FinQA 1147 examples 0 sources/data/l0_datasets/FinQA.jsonl
+WARNING FinanceBench: 98 non-scalar references. Literal grading will charge E=1 on every route. See data/l0_datasets/<task>.non_scalar.json.
+FinanceBench 150 examples 0 sources/data/l0_datasets/FinanceBench.jsonl

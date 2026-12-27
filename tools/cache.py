@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 from src.core import Batch
-from src.scoring import bonus
+from src.scoring import CLASSES, SAMPLES, bonus
 
 PAIRS = {"Primary": ("qwen", "qwen27", "terra"),
          "SwapS1": ("qwen", "qwen27", "swap"),
@@ -53,6 +53,12 @@ def write(path, rows):
 
 def index(rows):
     return {r["id"]: r for r in rows}
+
+
+def l1_path(root, task, role, model, prompt):
+    # Keep earlier single-decode classification records and journals separate.
+    suffix = f"__agree{SAMPLES}" if task in CLASSES else ""
+    return root/"data/l1_cache"/f"{task}__{role}__{Path(model).name.lower()}__{prompt}{suffix}.jsonl"
 
 
 def path_for(folder, task, pair="Primary", prompt="P0"):

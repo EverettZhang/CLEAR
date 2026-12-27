@@ -1,0 +1,428 @@
+=== 4B P1 REPAIR START Sun Dec 27 07:53:03 PM HKT 2026 ===
+[REPAIR HotpotQA qwen P1] max_tokens=256 parts_to_gen=10/6000
+INFO 12-27 19:53:33 [utils.py:233] non-default args: {'seed': 2026, 'max_model_len': 8192, 'enable_prefix_caching': True, 'gpu_memory_utilization': 0.5, 'disable_log_stats': True, 'generation_config': 'vllm', 'model': '$HOME/clear/models/Qwen3.5-4B'}
+INFO 12-27 19:53:33 [model.py:549] Resolved architecture: Qwen3_5ForConditionalGeneration
+INFO 12-27 19:53:33 [model.py:1678] Using max model len 8192
+INFO 12-27 19:53:33 [scheduler.py:238] Chunked prefill is enabled with max_num_batched_tokens=8192.
+WARNING 12-27 19:53:33 [config.py:441] Mamba cache mode is set to 'align' for Qwen3_5ForConditionalGeneration by default when prefix caching is enabled
+INFO 12-27 19:53:33 [config.py:461] Warning: Prefix caching in Mamba cache 'align' mode is currently enabled. Its support for Mamba layers is experimental. Please report any issues you may observe.
+`Qwen2VLImageProcessorFast` is deprecated. The `Fast` suffix for image processors has been removed; use `Qwen2VLImageProcessor` instead.
+INFO 12-27 19:53:37 [config.py:281] Setting attention block size to 528 tokens to ensure that attention page size is >= mamba page size.
+INFO 12-27 19:53:37 [config.py:312] Padding mamba page size by 0.76% to ensure that mamba page size and attention page size are exactly equal.
+INFO 12-27 19:53:37 [vllm.py:790] Asynchronous scheduling is enabled.
+The `use_fast` parameter is deprecated and will be removed in a future version. Use `backend="torchvision"` instead of `use_fast=True`, or `backend="pil"` instead of `use_fast=False`.
+WARNING 12-27 19:54:01 [system_utils.py:152] We must use the `spawn` multiprocessing start method. Overriding VLLM_WORKER_MULTIPROC_METHOD to 'spawn'. See https://docs.vllm.ai/en/latest/usage/troubleshooting.html#python-multiprocessing for more information. Reasons: CUDA is initialized
+(EngineCore pid=893844) INFO 12-27 19:54:49 [core.py:105] Initializing a V1 LLM engine (v0.19.1) with config: model='$HOME/clear/models/Qwen3.5-4B', speculative_config=None, tokenizer='$HOME/clear/models/Qwen3.5-4B', skip_tokenizer_init=False, tokenizer_mode=auto, revision=None, tokenizer_revision=None, trust_remote_code=False, dtype=torch.bfloat16, max_seq_len=8192, download_dir=None, load_format=auto, tensor_parallel_size=1, pipeline_parallel_size=1, data_parallel_size=1, decode_context_parallel_size=1, dcp_comm_backend=ag_rs, disable_custom_all_reduce=False, quantization=None, enforce_eager=False, enable_return_routed_experts=False, kv_cache_dtype=auto, device_config=cuda, structured_outputs_config=StructuredOutputsConfig(backend='auto', disable_any_whitespace=False, disable_additional_properties=False, reasoning_parser='', reasoning_parser_plugin='', enable_in_reasoning=False), observability_config=ObservabilityConfig(show_hidden_metrics_for_version=None, otlp_traces_endpoint=None, collect_detailed_traces=None, kv_cache_metrics=False, kv_cache_metrics_sample=0.01, cudagraph_metrics=False, enable_layerwise_nvtx_tracing=False, enable_mfu_metrics=False, enable_mm_processor_stats=False, enable_logging_iteration_details=False), seed=2026, served_model_name=$HOME/clear/models/Qwen3.5-4B, enable_prefix_caching=True, enable_chunked_prefill=True, pooler_config=None, compilation_config={'mode': <CompilationMode.VLLM_COMPILE: 3>, 'debug_dump_path': None, 'cache_dir': '', 'compile_cache_save_format': 'binary', 'backend': 'inductor', 'custom_ops': ['none'], 'splitting_ops': ['vllm::unified_attention', 'vllm::unified_attention_with_output', 'vllm::unified_mla_attention', 'vllm::unified_mla_attention_with_output', 'vllm::mamba_mixer2', 'vllm::mamba_mixer', 'vllm::short_conv', 'vllm::linear_attention', 'vllm::plamo2_mamba_mixer', 'vllm::gdn_attention_core', 'vllm::olmo_hybrid_gdn_full_forward', 'vllm::kda_attention', 'vllm::sparse_attn_indexer', 'vllm::rocm_aiter_sparse_attn_indexer', 'vllm::unified_kv_cache_update', 'vllm::unified_mla_kv_cache_update'], 'compile_mm_encoder': False, 'cudagraph_mm_encoder': False, 'encoder_cudagraph_token_budgets': [], 'encoder_cudagraph_max_images_per_batch': 0, 'compile_sizes': [], 'compile_ranges_endpoints': [8192], 'inductor_compile_config': {'enable_auto_functionalized_v2': False, 'size_asserts': False, 'alignment_asserts': False, 'scalar_asserts': False, 'combo_kernels': True, 'benchmark_combo_kernel': True}, 'inductor_passes': {}, 'cudagraph_mode': <CUDAGraphMode.FULL_AND_PIECEWISE: (2, 1)>, 'cudagraph_num_of_warmups': 1, 'cudagraph_capture_sizes': [1, 2, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160, 168, 176, 184, 192, 200, 208, 216, 224, 232, 240, 248, 256, 272, 288, 304, 320, 336, 352, 368, 384, 400, 416, 432, 448, 464, 480, 496, 512], 'cudagraph_copy_inputs': False, 'cudagraph_specialize_lora': True, 'use_inductor_graph_partition': False, 'pass_config': {'fuse_norm_quant': False, 'fuse_act_quant': False, 'fuse_attn_quant': False, 'enable_sp': False, 'fuse_gemm_comms': False, 'fuse_allreduce_rms': False}, 'max_cudagraph_capture_size': 512, 'dynamic_shapes_config': {'type': <DynamicShapesType.BACKED: 'backed'>, 'evaluate_guards': False, 'assume_32_bit_indexing': False}, 'local_cache_dir': None, 'fast_moe_cold_start': True, 'static_all_moe_layers': []}
+(EngineCore pid=893844) `Qwen2VLImageProcessorFast` is deprecated. The `Fast` suffix for image processors has been removed; use `Qwen2VLImageProcessor` instead.
+(EngineCore pid=893844) INFO 12-27 19:54:54 [parallel_state.py:1400] world_size=1 rank=0 local_rank=0 distributed_init_method=tcp://[address]:54085 backend=nccl
+(EngineCore pid=893844) INFO 12-27 19:54:55 [parallel_state.py:1716] rank 0 in world size 1 is assigned as DP rank 0, PP rank 0, PCP rank 0, TP rank 0, EP rank N/A, EPLB rank N/A
+(EngineCore pid=893844) The `use_fast` parameter is deprecated and will be removed in a future version. Use `backend="torchvision"` instead of `use_fast=True`, or `backend="pil"` instead of `use_fast=False`.
+(EngineCore pid=893844) INFO 12-27 19:55:08 [gpu_model_runner.py:4735] Starting to load model $HOME/clear/models/Qwen3.5-4B...
+(EngineCore pid=893844) INFO 12-27 19:55:09 [cuda.py:390] Using backend AttentionBackendEnum.FLASH_ATTN for vit attention
+(EngineCore pid=893844) INFO 12-27 19:55:09 [mm_encoder_attention.py:230] Using AttentionBackendEnum.FLASH_ATTN for MMEncoderAttention.
+(EngineCore pid=893844) INFO 12-27 19:55:10 [gdn_linear_attn.py:147] Using Triton/FLA GDN prefill kernel
+(EngineCore pid=893844) $HOME/clear/.venv/lib/python3.11/site-packages/flashinfer/gemm/kernels/grouped_gemm_masked_blackwell.py:2059: DSLDeprecationWarning: tcgen05.OperandMajorMode is deprecated, use cute.nvgpu.OperandMajorMode instead
+(EngineCore pid=893844)   a_major_mode: tcgen05.OperandMajorMode,
+(EngineCore pid=893844) $HOME/clear/.venv/lib/python3.11/site-packages/flashinfer/gemm/kernels/grouped_gemm_masked_blackwell.py:2061: DSLDeprecationWarning: tcgen05.OperandMajorMode is deprecated, use cute.nvgpu.OperandMajorMode instead
+(EngineCore pid=893844)   b_major_mode: tcgen05.OperandMajorMode,
+(EngineCore pid=893844) $HOME/clear/.venv/lib/python3.11/site-packages/flashinfer/gemm/kernels/grouped_gemm_masked_blackwell.py:2064: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+(EngineCore pid=893844)   c_layout: utils.LayoutEnum,
+(EngineCore pid=893844) $HOME/clear/.venv/lib/python3.11/site-packages/flashinfer/fused_moe/cute_dsl/blackwell/blockscaled_contiguous_grouped_gemm.py:1920: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+(EngineCore pid=893844)   c_layout: utils.LayoutEnum,
+(EngineCore pid=893844) $HOME/clear/.venv/lib/python3.11/site-packages/flashinfer/fused_moe/cute_dsl/blackwell/blockscaled_contiguous_grouped_gemm_swiglu_fusion.py:2269: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+(EngineCore pid=893844)   c_layout: utils.LayoutEnum,
+(EngineCore pid=893844) $HOME/clear/.venv/lib/python3.11/site-packages/flashinfer/fused_moe/cute_dsl/blackwell/blockscaled_contiguous_gather_grouped_gemm_swiglu_fusion.py:3028: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+(EngineCore pid=893844)   c_layout: utils.LayoutEnum,
+(EngineCore pid=893844) INFO 12-27 19:55:11 [cuda.py:334] Using FLASH_ATTN attention backend out of potential backends: ['FLASH_ATTN', 'FLASHINFER', 'TRITON_ATTN', 'FLEX_ATTENTION'].
+(EngineCore pid=893844) INFO 12-27 19:55:11 [flash_attn.py:596] Using FlashAttention version 2
+(EngineCore pid=893844) <frozen importlib._bootstrap_external>:1241: FutureWarning: The cuda.cudart module is deprecated and will be removed in a future release, please switch to use the cuda.bindings.runtime module instead.
+(EngineCore pid=893844) <frozen importlib._bootstrap_external>:1241: FutureWarning: The cuda.nvrtc module is deprecated and will be removed in a future release, please switch to use the cuda.bindings.nvrtc module instead.
+(EngineCore pid=893844) INFO 12-27 19:55:12 [weight_utils.py:848] Prefetching checkpoint files into page cache started (in background)
+(EngineCore pid=893844) Loading safetensors checkpoint shards:   0% Completed | 0/2 [00:00<?, ?it/s]
+(EngineCore pid=893844) INFO 12-27 19:55:14 [weight_utils.py:825] Prefetching checkpoint files: 10% (1/2)
+(EngineCore pid=893844) INFO 12-27 19:55:14 [weight_utils.py:825] Prefetching checkpoint files: 20% (2/2)
+(EngineCore pid=893844) INFO 12-27 19:55:14 [weight_utils.py:843] Prefetching checkpoint files into page cache finished in 1.94s
+(EngineCore pid=893844) Loading safetensors checkpoint shards:  50% Completed | 1/2 [00:02<00:02,  2.19s/it]
+(EngineCore pid=893844) Loading safetensors checkpoint shards: 100% Completed | 2/2 [00:04<00:00,  2.18s/it]
+(EngineCore pid=893844) Loading safetensors checkpoint shards: 100% Completed | 2/2 [00:04<00:00,  2.18s/it]
+(EngineCore pid=893844) 
+(EngineCore pid=893844) INFO 12-27 19:55:17 [default_loader.py:384] Loading weights took 4.60 seconds
+(EngineCore pid=893844) INFO 12-27 19:55:18 [gpu_model_runner.py:4820] Model loading took 8.58 GiB memory and 7.721445 seconds
+(EngineCore pid=893844) INFO 12-27 19:55:18 [gpu_model_runner.py:5753] Encoder cache will be initialized with a budget of 16384 tokens, and profiled with 1 image items of the maximum feature size.
+(EngineCore pid=893844) INFO 12-27 19:55:24 [backends.py:1051] Using cache directory: $HOME/.cache/vllm/torch_compile_cache/3a696389af/rank_0_0/backbone for vLLM's torch.compile
+(EngineCore pid=893844) INFO 12-27 19:55:24 [backends.py:1111] Dynamo bytecode transform time: 3.23 s
+(EngineCore pid=893844) INFO 12-27 19:55:33 [backends.py:285] Directly load the compiled graph(s) for compile range (1, 8192) from the cache, took 8.647 s
+(EngineCore pid=893844) INFO 12-27 19:55:33 [decorators.py:305] Directly load AOT compilation from path $HOME/.cache/vllm/torch_compile_cache/torch_aot_compile/[instance]/rank_0_0/model
+(EngineCore pid=893844) INFO 12-27 19:55:33 [monitor.py:48] torch.compile took 12.21 s in total
+(EngineCore pid=893844) $HOME/clear/.venv/lib/python3.11/site-packages/vllm/model_executor/layers/fla/ops/utils.py:113: UserWarning: Input tensor shape suggests potential format mismatch: seq_len (16) < num_heads (32). This may indicate the inputs were passed in head-first format [B, H, T, ...] when head_first=False was specified. Please verify your input tensor format matches the expected shape [B, T, H, ...].
+(EngineCore pid=893844)   return fn(*contiguous_args, **contiguous_kwargs)
+(EngineCore pid=893844) INFO 12-27 19:55:35 [monitor.py:76] Initial profiling/warmup run took 1.81 s
+(EngineCore pid=893844) INFO 12-27 19:55:36 [kv_cache_utils.py:829] Overriding num_gpu_blocks=0 with num_gpu_blocks_override=512
+(EngineCore pid=893844) INFO 12-27 19:55:36 [gpu_model_runner.py:5876] Profiling CUDA graph memory: PIECEWISE=51 (largest=512), FULL=35 (largest=256)
+(EngineCore pid=893844) INFO 12-27 19:55:39 [gpu_model_runner.py:5955] Estimated CUDA graph memory: 2.84 GiB total
+(EngineCore pid=893844) INFO 12-27 19:55:39 [gpu_worker.py:436] Available KV cache memory: 9.26 GiB
+(EngineCore pid=893844) INFO 12-27 19:55:39 [gpu_worker.py:470] In v0.19, CUDA graph memory profiling will be enabled by default (VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=1), which more accurately accounts for CUDA graph memory during KV cache allocation. To try it now, set VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=1 and increase --gpu-memory-utilization from 0.5000 to 0.5720 to maintain the same effective KV cache size.
+(EngineCore pid=893844) INFO 12-27 19:55:39 [kv_cache_utils.py:1319] GPU KV cache size: 75,504 tokens
+(EngineCore pid=893844) INFO 12-27 19:55:39 [kv_cache_utils.py:1324] Maximum concurrency for 8,192 tokens per request: 26.09x
+(EngineCore pid=893844) Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):   0%|          | 0/51 [00:00<?, ?it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):   2%|▏         | 1/51 [00:00<00:12,  3.96it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):   4%|▍         | 2/51 [00:00<00:08,  5.75it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):   8%|▊         | 4/51 [00:00<00:05,  8.50it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  10%|▉         | 5/51 [00:00<00:05,  8.13it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  12%|█▏        | 6/51 [00:00<00:05,  7.63it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  14%|█▎        | 7/51 [00:01<00:06,  6.41it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  16%|█▌        | 8/51 [00:01<00:07,  5.59it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  18%|█▊        | 9/51 [00:01<00:07,  5.68it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  20%|█▉        | 10/51 [00:01<00:06,  5.99it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  22%|██▏       | 11/51 [00:01<00:06,  6.28it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  24%|██▎       | 12/51 [00:01<00:06,  6.04it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  25%|██▌       | 13/51 [00:02<00:05,  6.41it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  27%|██▋       | 14/51 [00:02<00:05,  6.73it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  29%|██▉       | 15/51 [00:02<00:05,  6.67it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  31%|███▏      | 16/51 [00:02<00:04,  7.14it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  33%|███▎      | 17/51 [00:02<00:04,  7.43it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  35%|███▌      | 18/51 [00:02<00:04,  7.55it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  37%|███▋      | 19/51 [00:02<00:04,  7.73it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  39%|███▉      | 20/51 [00:02<00:03,  8.09it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  41%|████      | 21/51 [00:03<00:03,  8.01it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  43%|████▎     | 22/51 [00:03<00:03,  7.88it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  45%|████▌     | 23/51 [00:03<00:03,  8.02it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  47%|████▋     | 24/51 [00:03<00:03,  7.63it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  49%|████▉     | 25/51 [00:03<00:03,  7.63it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  51%|█████     | 26/51 [00:03<00:03,  8.01it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  53%|█████▎    | 27/51 [00:03<00:02,  8.13it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  55%|█████▍    | 28/51 [00:03<00:02,  8.04it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  57%|█████▋    | 29/51 [00:04<00:02,  8.00it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  61%|██████    | 31/51 [00:04<00:02,  9.14it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  65%|██████▍   | 33/51 [00:04<00:01, 11.02it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  69%|██████▊   | 35/51 [00:04<00:01, 12.34it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  73%|███████▎  | 37/51 [00:04<00:01,  8.86it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  76%|███████▋  | 39/51 [00:05<00:01,  7.76it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  78%|███████▊  | 40/51 [00:05<00:01,  7.59it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  82%|████████▏ | 42/51 [00:05<00:01,  7.93it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  84%|████████▍ | 43/51 [00:05<00:01,  7.21it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  86%|████████▋ | 44/51 [00:05<00:00,  7.28it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  88%|████████▊ | 45/51 [00:06<00:00,  6.89it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  90%|█████████ | 46/51 [00:06<00:00,  6.21it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  92%|█████████▏| 47/51 [00:06<00:00,  6.41it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  94%|█████████▍| 48/51 [00:06<00:00,  6.58it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  96%|█████████▌| 49/51 [00:06<00:00,  6.49it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE): 100%|██████████| 51/51 [00:06<00:00,  7.77it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE): 100%|██████████| 51/51 [00:06<00:00,  7.41it/s]
+(EngineCore pid=893844) Capturing CUDA graphs (decode, FULL):   0%|          | 0/35 [00:00<?, ?it/s]Capturing CUDA graphs (decode, FULL):   3%|▎         | 1/35 [00:00<00:04,  7.40it/s]Capturing CUDA graphs (decode, FULL):   6%|▌         | 2/35 [00:00<00:04,  6.88it/s]Capturing CUDA graphs (decode, FULL):   9%|▊         | 3/35 [00:00<00:05,  6.31it/s]Capturing CUDA graphs (decode, FULL):  11%|█▏        | 4/35 [00:00<00:05,  6.02it/s]Capturing CUDA graphs (decode, FULL):  14%|█▍        | 5/35 [00:00<00:04,  6.02it/s]Capturing CUDA graphs (decode, FULL):  17%|█▋        | 6/35 [00:00<00:04,  6.16it/s]Capturing CUDA graphs (decode, FULL):  23%|██▎       | 8/35 [00:01<00:03,  6.82it/s]Capturing CUDA graphs (decode, FULL):  26%|██▌       | 9/35 [00:01<00:03,  6.71it/s]Capturing CUDA graphs (decode, FULL):  29%|██▊       | 10/35 [00:01<00:03,  6.29it/s]Capturing CUDA graphs (decode, FULL):  31%|███▏      | 11/35 [00:01<00:03,  6.75it/s]Capturing CUDA graphs (decode, FULL):  34%|███▍      | 12/35 [00:01<00:03,  6.79it/s]Capturing CUDA graphs (decode, FULL):  37%|███▋      | 13/35 [00:01<00:03,  6.59it/s]Capturing CUDA graphs (decode, FULL):  40%|████      | 14/35 [00:02<00:03,  6.48it/s]Capturing CUDA graphs (decode, FULL):  43%|████▎     | 15/35 [00:02<00:03,  6.29it/s]Capturing CUDA graphs (decode, FULL):  46%|████▌     | 16/35 [00:02<00:02,  6.63it/s]Capturing CUDA graphs (decode, FULL):  49%|████▊     | 17/35 [00:02<00:02,  6.82it/s]Capturing CUDA graphs (decode, FULL):  51%|█████▏    | 18/35 [00:02<00:02,  7.46it/s]Capturing CUDA graphs (decode, FULL):  54%|█████▍    | 19/35 [00:02<00:02,  7.40it/s]Capturing CUDA graphs (decode, FULL):  57%|█████▋    | 20/35 [00:02<00:01,  7.88it/s]Capturing CUDA graphs (decode, FULL):  60%|██████    | 21/35 [00:03<00:01,  7.35it/s]Capturing CUDA graphs (decode, FULL):  66%|██████▌   | 23/35 [00:03<00:01,  7.88it/s]Capturing CUDA graphs (decode, FULL):  71%|███████▏  | 25/35 [00:03<00:01,  8.82it/s]Capturing CUDA graphs (decode, FULL):  74%|███████▍  | 26/35 [00:03<00:01,  8.28it/s]Capturing CUDA graphs (decode, FULL):  80%|████████  | 28/35 [00:03<00:00,  9.78it/s]Capturing CUDA graphs (decode, FULL):  86%|████████▌ | 30/35 [00:03<00:00, 11.14it/s]Capturing CUDA graphs (decode, FULL):  91%|█████████▏| 32/35 [00:04<00:00, 10.71it/s]Capturing CUDA graphs (decode, FULL):  97%|█████████▋| 34/35 [00:04<00:00, 11.40it/s]Capturing CUDA graphs (decode, FULL): 100%|██████████| 35/35 [00:04<00:00,  7.92it/s]
+(EngineCore pid=893844) INFO 12-27 19:55:52 [gpu_model_runner.py:6046] Graph capturing finished in 13 secs, took 2.77 GiB
+(EngineCore pid=893844) INFO 12-27 19:55:52 [gpu_worker.py:597] CUDA graph pool memory: 2.77 GiB (actual), 2.84 GiB (estimated), difference: 0.07 GiB (2.6%).
+(EngineCore pid=893844) INFO 12-27 19:55:52 [core.py:283] init engine (profile, create kv cache, warmup model) took 34.70 seconds
+(EngineCore pid=893844) INFO 12-27 19:55:53 [vllm.py:790] Asynchronous scheduling is enabled.
+[REPAIR HotpotQA qwen P1] 10/10 parts (0.07 part/s, ETA 0s)
+[REPAIR DONE HotpotQA qwen P1] {'total': 1000, 'ok': 1000, 'missing_parts': 0, 'main_trunc': 0, 'parse_failed': 1, 'sample_fail': 105, 'E': 658, 'A': 142, 'B': 551, 'acc': 0.342, 'rate_A': 0.142, 'rate_B': 0.551, 'max_tokens': 256}
+[REPAIR FinanceBench qwen P1] max_tokens=2048 parts_to_gen=38/900
+[REPAIR FinanceBench qwen P1] 38/38 parts (0.87 part/s, ETA 0s)
+[REPAIR DONE FinanceBench qwen P1] {'total': 150, 'ok': 150, 'missing_parts': 0, 'main_trunc': 3, 'parse_failed': 3, 'sample_fail': 20, 'E': 149, 'A': 103, 'B': 52, 'acc': 0.0067, 'rate_A': 0.6867, 'rate_B': 0.3467, 'max_tokens': 2048}
+[REPAIR FinQA qwen P1] max_tokens=2048 parts_to_gen=109/6882
+[REPAIR FinQA qwen P1] 72/109 parts (0.61 part/s, ETA 60s)
+[REPAIR FinQA qwen P1] 109/109 parts (0.52 part/s, ETA 0s)
+[REPAIR DONE FinQA qwen P1] {'total': 1147, 'ok': 1147, 'missing_parts': 0, 'main_trunc': 2, 'parse_failed': 2, 'sample_fail': 75, 'E': 716, 'A': 112, 'B': 262, 'acc': 0.3758, 'rate_A': 0.0976, 'rate_B': 0.2284, 'max_tokens': 2048}
+=== SUMMARY (qwen P1, 404.3s) ===
+  HotpotQA     ok=1000/1000 flagged=1
+  FinanceBench ok=150/150 flagged=3
+  FinQA        ok=1147/1147 flagged=2
+(EngineCore pid=893844) INFO 12-27 20:00:17 [core.py:1210] Shutdown initiated (timeout=0)
+(EngineCore pid=893844) INFO 12-27 20:00:17 [core.py:1233] Shutdown complete
+[rank0]:[W1227 20:00:17.317142407 ProcessGroupNCCL.cpp:1553] Warning: WARNING: destroy_process_group() was not called before program exit, which can leak resources. For more info, please see https://pytorch.org/docs/stable/distributed.html#shutdown (function operator())
+=== 4B P2 FULL START Sun Dec 27 08:00:21 PM HKT 2026 ===
+[SST-2 qwen P2] total=872 cached_ok=0 prev_fail=0 todo=872 max_tokens=32 allow_malformed=True
+INFO 12-27 20:00:34 [utils.py:233] non-default args: {'seed': 2026, 'max_model_len': 8192, 'enable_prefix_caching': True, 'gpu_memory_utilization': 0.5, 'disable_log_stats': True, 'generation_config': 'vllm', 'model': '$HOME/clear/models/Qwen3.5-4B'}
+INFO 12-27 20:00:34 [model.py:549] Resolved architecture: Qwen3_5ForConditionalGeneration
+INFO 12-27 20:00:34 [model.py:1678] Using max model len 8192
+INFO 12-27 20:00:34 [scheduler.py:238] Chunked prefill is enabled with max_num_batched_tokens=8192.
+WARNING 12-27 20:00:34 [config.py:441] Mamba cache mode is set to 'align' for Qwen3_5ForConditionalGeneration by default when prefix caching is enabled
+INFO 12-27 20:00:34 [config.py:461] Warning: Prefix caching in Mamba cache 'align' mode is currently enabled. Its support for Mamba layers is experimental. Please report any issues you may observe.
+`Qwen2VLImageProcessorFast` is deprecated. The `Fast` suffix for image processors has been removed; use `Qwen2VLImageProcessor` instead.
+INFO 12-27 20:00:36 [config.py:281] Setting attention block size to 528 tokens to ensure that attention page size is >= mamba page size.
+INFO 12-27 20:00:36 [config.py:312] Padding mamba page size by 0.76% to ensure that mamba page size and attention page size are exactly equal.
+INFO 12-27 20:00:36 [vllm.py:790] Asynchronous scheduling is enabled.
+The `use_fast` parameter is deprecated and will be removed in a future version. Use `backend="torchvision"` instead of `use_fast=True`, or `backend="pil"` instead of `use_fast=False`.
+WARNING 12-27 20:00:52 [system_utils.py:152] We must use the `spawn` multiprocessing start method. Overriding VLLM_WORKER_MULTIPROC_METHOD to 'spawn'. See https://docs.vllm.ai/en/latest/usage/troubleshooting.html#python-multiprocessing for more information. Reasons: CUDA is initialized
+(EngineCore pid=900233) INFO 12-27 20:01:06 [core.py:105] Initializing a V1 LLM engine (v0.19.1) with config: model='$HOME/clear/models/Qwen3.5-4B', speculative_config=None, tokenizer='$HOME/clear/models/Qwen3.5-4B', skip_tokenizer_init=False, tokenizer_mode=auto, revision=None, tokenizer_revision=None, trust_remote_code=False, dtype=torch.bfloat16, max_seq_len=8192, download_dir=None, load_format=auto, tensor_parallel_size=1, pipeline_parallel_size=1, data_parallel_size=1, decode_context_parallel_size=1, dcp_comm_backend=ag_rs, disable_custom_all_reduce=False, quantization=None, enforce_eager=False, enable_return_routed_experts=False, kv_cache_dtype=auto, device_config=cuda, structured_outputs_config=StructuredOutputsConfig(backend='auto', disable_any_whitespace=False, disable_additional_properties=False, reasoning_parser='', reasoning_parser_plugin='', enable_in_reasoning=False), observability_config=ObservabilityConfig(show_hidden_metrics_for_version=None, otlp_traces_endpoint=None, collect_detailed_traces=None, kv_cache_metrics=False, kv_cache_metrics_sample=0.01, cudagraph_metrics=False, enable_layerwise_nvtx_tracing=False, enable_mfu_metrics=False, enable_mm_processor_stats=False, enable_logging_iteration_details=False), seed=2026, served_model_name=$HOME/clear/models/Qwen3.5-4B, enable_prefix_caching=True, enable_chunked_prefill=True, pooler_config=None, compilation_config={'mode': <CompilationMode.VLLM_COMPILE: 3>, 'debug_dump_path': None, 'cache_dir': '', 'compile_cache_save_format': 'binary', 'backend': 'inductor', 'custom_ops': ['none'], 'splitting_ops': ['vllm::unified_attention', 'vllm::unified_attention_with_output', 'vllm::unified_mla_attention', 'vllm::unified_mla_attention_with_output', 'vllm::mamba_mixer2', 'vllm::mamba_mixer', 'vllm::short_conv', 'vllm::linear_attention', 'vllm::plamo2_mamba_mixer', 'vllm::gdn_attention_core', 'vllm::olmo_hybrid_gdn_full_forward', 'vllm::kda_attention', 'vllm::sparse_attn_indexer', 'vllm::rocm_aiter_sparse_attn_indexer', 'vllm::unified_kv_cache_update', 'vllm::unified_mla_kv_cache_update'], 'compile_mm_encoder': False, 'cudagraph_mm_encoder': False, 'encoder_cudagraph_token_budgets': [], 'encoder_cudagraph_max_images_per_batch': 0, 'compile_sizes': [], 'compile_ranges_endpoints': [8192], 'inductor_compile_config': {'enable_auto_functionalized_v2': False, 'size_asserts': False, 'alignment_asserts': False, 'scalar_asserts': False, 'combo_kernels': True, 'benchmark_combo_kernel': True}, 'inductor_passes': {}, 'cudagraph_mode': <CUDAGraphMode.FULL_AND_PIECEWISE: (2, 1)>, 'cudagraph_num_of_warmups': 1, 'cudagraph_capture_sizes': [1, 2, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160, 168, 176, 184, 192, 200, 208, 216, 224, 232, 240, 248, 256, 272, 288, 304, 320, 336, 352, 368, 384, 400, 416, 432, 448, 464, 480, 496, 512], 'cudagraph_copy_inputs': False, 'cudagraph_specialize_lora': True, 'use_inductor_graph_partition': False, 'pass_config': {'fuse_norm_quant': False, 'fuse_act_quant': False, 'fuse_attn_quant': False, 'enable_sp': False, 'fuse_gemm_comms': False, 'fuse_allreduce_rms': False}, 'max_cudagraph_capture_size': 512, 'dynamic_shapes_config': {'type': <DynamicShapesType.BACKED: 'backed'>, 'evaluate_guards': False, 'assume_32_bit_indexing': False}, 'local_cache_dir': None, 'fast_moe_cold_start': True, 'static_all_moe_layers': []}
+(EngineCore pid=900233) `Qwen2VLImageProcessorFast` is deprecated. The `Fast` suffix for image processors has been removed; use `Qwen2VLImageProcessor` instead.
+(EngineCore pid=900233) INFO 12-27 20:01:14 [parallel_state.py:1400] world_size=1 rank=0 local_rank=0 distributed_init_method=tcp://[address]:41517 backend=nccl
+(EngineCore pid=900233) INFO 12-27 20:01:14 [parallel_state.py:1716] rank 0 in world size 1 is assigned as DP rank 0, PP rank 0, PCP rank 0, TP rank 0, EP rank N/A, EPLB rank N/A
+(EngineCore pid=900233) The `use_fast` parameter is deprecated and will be removed in a future version. Use `backend="torchvision"` instead of `use_fast=True`, or `backend="pil"` instead of `use_fast=False`.
+(EngineCore pid=900233) INFO 12-27 20:01:27 [gpu_model_runner.py:4735] Starting to load model $HOME/clear/models/Qwen3.5-4B...
+(EngineCore pid=900233) INFO 12-27 20:01:28 [cuda.py:390] Using backend AttentionBackendEnum.FLASH_ATTN for vit attention
+(EngineCore pid=900233) INFO 12-27 20:01:28 [mm_encoder_attention.py:230] Using AttentionBackendEnum.FLASH_ATTN for MMEncoderAttention.
+(EngineCore pid=900233) INFO 12-27 20:01:29 [gdn_linear_attn.py:147] Using Triton/FLA GDN prefill kernel
+(EngineCore pid=900233) $HOME/clear/.venv/lib/python3.11/site-packages/flashinfer/gemm/kernels/grouped_gemm_masked_blackwell.py:2059: DSLDeprecationWarning: tcgen05.OperandMajorMode is deprecated, use cute.nvgpu.OperandMajorMode instead
+(EngineCore pid=900233)   a_major_mode: tcgen05.OperandMajorMode,
+(EngineCore pid=900233) $HOME/clear/.venv/lib/python3.11/site-packages/flashinfer/gemm/kernels/grouped_gemm_masked_blackwell.py:2061: DSLDeprecationWarning: tcgen05.OperandMajorMode is deprecated, use cute.nvgpu.OperandMajorMode instead
+(EngineCore pid=900233)   b_major_mode: tcgen05.OperandMajorMode,
+(EngineCore pid=900233) $HOME/clear/.venv/lib/python3.11/site-packages/flashinfer/gemm/kernels/grouped_gemm_masked_blackwell.py:2064: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+(EngineCore pid=900233)   c_layout: utils.LayoutEnum,
+(EngineCore pid=900233) $HOME/clear/.venv/lib/python3.11/site-packages/flashinfer/fused_moe/cute_dsl/blackwell/blockscaled_contiguous_grouped_gemm.py:1920: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+(EngineCore pid=900233)   c_layout: utils.LayoutEnum,
+(EngineCore pid=900233) $HOME/clear/.venv/lib/python3.11/site-packages/flashinfer/fused_moe/cute_dsl/blackwell/blockscaled_contiguous_grouped_gemm_swiglu_fusion.py:2269: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+(EngineCore pid=900233)   c_layout: utils.LayoutEnum,
+(EngineCore pid=900233) $HOME/clear/.venv/lib/python3.11/site-packages/flashinfer/fused_moe/cute_dsl/blackwell/blockscaled_contiguous_gather_grouped_gemm_swiglu_fusion.py:3028: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+(EngineCore pid=900233)   c_layout: utils.LayoutEnum,
+(EngineCore pid=900233) INFO 12-27 20:01:30 [cuda.py:334] Using FLASH_ATTN attention backend out of potential backends: ['FLASH_ATTN', 'FLASHINFER', 'TRITON_ATTN', 'FLEX_ATTENTION'].
+(EngineCore pid=900233) INFO 12-27 20:01:30 [flash_attn.py:596] Using FlashAttention version 2
+(EngineCore pid=900233) <frozen importlib._bootstrap_external>:1241: FutureWarning: The cuda.cudart module is deprecated and will be removed in a future release, please switch to use the cuda.bindings.runtime module instead.
+(EngineCore pid=900233) <frozen importlib._bootstrap_external>:1241: FutureWarning: The cuda.nvrtc module is deprecated and will be removed in a future release, please switch to use the cuda.bindings.nvrtc module instead.
+(EngineCore pid=900233) INFO 12-27 20:01:31 [weight_utils.py:848] Prefetching checkpoint files into page cache started (in background)
+(EngineCore pid=900233) Loading safetensors checkpoint shards:   0% Completed | 0/2 [00:00<?, ?it/s]
+(EngineCore pid=900233) INFO 12-27 20:01:32 [weight_utils.py:825] Prefetching checkpoint files: 10% (1/2)
+(EngineCore pid=900233) INFO 12-27 20:01:32 [weight_utils.py:825] Prefetching checkpoint files: 20% (2/2)
+(EngineCore pid=900233) INFO 12-27 20:01:32 [weight_utils.py:843] Prefetching checkpoint files into page cache finished in 1.48s
+(EngineCore pid=900233) Loading safetensors checkpoint shards:  50% Completed | 1/2 [00:01<00:01,  1.79s/it]
+(EngineCore pid=900233) Loading safetensors checkpoint shards: 100% Completed | 2/2 [00:03<00:00,  1.96s/it]
+(EngineCore pid=900233) Loading safetensors checkpoint shards: 100% Completed | 2/2 [00:03<00:00,  1.94s/it]
+(EngineCore pid=900233) 
+(EngineCore pid=900233) INFO 12-27 20:01:35 [default_loader.py:384] Loading weights took 4.12 seconds
+(EngineCore pid=900233) INFO 12-27 20:01:36 [gpu_model_runner.py:4820] Model loading took 8.58 GiB memory and 7.009739 seconds
+(EngineCore pid=900233) INFO 12-27 20:01:36 [gpu_model_runner.py:5753] Encoder cache will be initialized with a budget of 16384 tokens, and profiled with 1 image items of the maximum feature size.
+(EngineCore pid=900233) INFO 12-27 20:01:42 [backends.py:1051] Using cache directory: $HOME/.cache/vllm/torch_compile_cache/3a696389af/rank_0_0/backbone for vLLM's torch.compile
+(EngineCore pid=900233) INFO 12-27 20:01:42 [backends.py:1111] Dynamo bytecode transform time: 3.06 s
+(EngineCore pid=900233) INFO 12-27 20:01:51 [backends.py:285] Directly load the compiled graph(s) for compile range (1, 8192) from the cache, took 9.246 s
+(EngineCore pid=900233) INFO 12-27 20:01:51 [decorators.py:305] Directly load AOT compilation from path $HOME/.cache/vllm/torch_compile_cache/torch_aot_compile/[instance]/rank_0_0/model
+(EngineCore pid=900233) INFO 12-27 20:01:51 [monitor.py:48] torch.compile took 12.65 s in total
+(EngineCore pid=900233) $HOME/clear/.venv/lib/python3.11/site-packages/vllm/model_executor/layers/fla/ops/utils.py:113: UserWarning: Input tensor shape suggests potential format mismatch: seq_len (16) < num_heads (32). This may indicate the inputs were passed in head-first format [B, H, T, ...] when head_first=False was specified. Please verify your input tensor format matches the expected shape [B, T, H, ...].
+(EngineCore pid=900233)   return fn(*contiguous_args, **contiguous_kwargs)
+(EngineCore pid=900233) INFO 12-27 20:01:53 [monitor.py:76] Initial profiling/warmup run took 2.06 s
+(EngineCore pid=900233) INFO 12-27 20:01:54 [kv_cache_utils.py:829] Overriding num_gpu_blocks=0 with num_gpu_blocks_override=512
+(EngineCore pid=900233) INFO 12-27 20:01:54 [gpu_model_runner.py:5876] Profiling CUDA graph memory: PIECEWISE=51 (largest=512), FULL=35 (largest=256)
+(EngineCore pid=900233) INFO 12-27 20:01:56 [gpu_model_runner.py:5955] Estimated CUDA graph memory: 2.84 GiB total
+(EngineCore pid=900233) INFO 12-27 20:01:57 [gpu_worker.py:436] Available KV cache memory: 9.26 GiB
+(EngineCore pid=900233) INFO 12-27 20:01:57 [gpu_worker.py:470] In v0.19, CUDA graph memory profiling will be enabled by default (VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=1), which more accurately accounts for CUDA graph memory during KV cache allocation. To try it now, set VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=1 and increase --gpu-memory-utilization from 0.5000 to 0.5720 to maintain the same effective KV cache size.
+(EngineCore pid=900233) INFO 12-27 20:01:57 [kv_cache_utils.py:1319] GPU KV cache size: 75,504 tokens
+(EngineCore pid=900233) INFO 12-27 20:01:57 [kv_cache_utils.py:1324] Maximum concurrency for 8,192 tokens per request: 26.09x
+(EngineCore pid=900233) Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):   0%|          | 0/51 [00:00<?, ?it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):   2%|▏         | 1/51 [00:00<00:09,  5.32it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):   4%|▍         | 2/51 [00:00<00:09,  5.00it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):   6%|▌         | 3/51 [00:00<00:07,  6.01it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):   8%|▊         | 4/51 [00:00<00:06,  6.84it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  10%|▉         | 5/51 [00:00<00:06,  7.13it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  12%|█▏        | 6/51 [00:00<00:06,  7.37it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  14%|█▎        | 7/51 [00:01<00:06,  6.75it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  16%|█▌        | 8/51 [00:01<00:06,  6.75it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  18%|█▊        | 9/51 [00:01<00:06,  6.84it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  20%|█▉        | 10/51 [00:01<00:05,  6.90it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  22%|██▏       | 11/51 [00:01<00:05,  7.19it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  25%|██▌       | 13/51 [00:01<00:04,  8.86it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  27%|██▋       | 14/51 [00:01<00:04,  8.38it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  29%|██▉       | 15/51 [00:02<00:04,  8.30it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  31%|███▏      | 16/51 [00:02<00:04,  8.09it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  33%|███▎      | 17/51 [00:02<00:04,  8.02it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  35%|███▌      | 18/51 [00:02<00:04,  7.63it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  37%|███▋      | 19/51 [00:02<00:04,  7.99it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  39%|███▉      | 20/51 [00:02<00:03,  8.13it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  43%|████▎     | 22/51 [00:02<00:03,  8.30it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  45%|████▌     | 23/51 [00:03<00:03,  7.91it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  47%|████▋     | 24/51 [00:03<00:03,  7.71it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  49%|████▉     | 25/51 [00:03<00:03,  6.66it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  51%|█████     | 26/51 [00:03<00:03,  7.08it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  55%|█████▍    | 28/51 [00:03<00:02,  7.99it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  57%|█████▋    | 29/51 [00:03<00:02,  7.56it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  61%|██████    | 31/51 [00:04<00:02,  8.44it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  63%|██████▎   | 32/51 [00:04<00:02,  7.86it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  65%|██████▍   | 33/51 [00:04<00:02,  7.80it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  67%|██████▋   | 34/51 [00:04<00:02,  7.31it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  69%|██████▊   | 35/51 [00:04<00:02,  7.20it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  71%|███████   | 36/51 [00:04<00:02,  7.43it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  73%|███████▎  | 37/51 [00:04<00:01,  7.72it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  75%|███████▍  | 38/51 [00:05<00:01,  7.51it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  76%|███████▋  | 39/51 [00:05<00:01,  7.83it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  78%|███████▊  | 40/51 [00:05<00:01,  7.25it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  82%|████████▏ | 42/51 [00:05<00:01,  7.85it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  84%|████████▍ | 43/51 [00:05<00:01,  7.64it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  86%|████████▋ | 44/51 [00:05<00:00,  7.66it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  90%|█████████ | 46/51 [00:06<00:00,  9.18it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  94%|█████████▍| 48/51 [00:06<00:00, 10.98it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE):  98%|█████████▊| 50/51 [00:06<00:00,  9.62it/s]Capturing CUDA graphs (mixed prefill-decode, PIECEWISE): 100%|██████████| 51/51 [00:06<00:00,  7.65it/s]
+(EngineCore pid=900233) Capturing CUDA graphs (decode, FULL):   0%|          | 0/35 [00:00<?, ?it/s]Capturing CUDA graphs (decode, FULL):   3%|▎         | 1/35 [00:00<00:06,  5.09it/s]Capturing CUDA graphs (decode, FULL):   9%|▊         | 3/35 [00:00<00:03,  9.54it/s]Capturing CUDA graphs (decode, FULL):  14%|█▍        | 5/35 [00:00<00:02, 10.93it/s]Capturing CUDA graphs (decode, FULL):  20%|██        | 7/35 [00:00<00:03,  8.63it/s]Capturing CUDA graphs (decode, FULL):  23%|██▎       | 8/35 [00:00<00:03,  7.58it/s]Capturing CUDA graphs (decode, FULL):  26%|██▌       | 9/35 [00:01<00:03,  7.38it/s]Capturing CUDA graphs (decode, FULL):  29%|██▊       | 10/35 [00:01<00:03,  7.78it/s]Capturing CUDA graphs (decode, FULL):  34%|███▍      | 12/35 [00:01<00:02,  9.78it/s]Capturing CUDA graphs (decode, FULL):  40%|████      | 14/35 [00:01<00:01, 11.02it/s]Capturing CUDA graphs (decode, FULL):  46%|████▌     | 16/35 [00:01<00:01, 10.04it/s]Capturing CUDA graphs (decode, FULL):  51%|█████▏    | 18/35 [00:01<00:01,  9.33it/s]Capturing CUDA graphs (decode, FULL):  54%|█████▍    | 19/35 [00:02<00:01,  8.59it/s]Capturing CUDA graphs (decode, FULL):  57%|█████▋    | 20/35 [00:02<00:01,  8.41it/s]Capturing CUDA graphs (decode, FULL):  60%|██████    | 21/35 [00:02<00:01,  8.73it/s]Capturing CUDA graphs (decode, FULL):  63%|██████▎   | 22/35 [00:02<00:01,  7.49it/s]Capturing CUDA graphs (decode, FULL):  66%|██████▌   | 23/35 [00:02<00:01,  6.79it/s]Capturing CUDA graphs (decode, FULL):  69%|██████▊   | 24/35 [00:02<00:01,  6.61it/s]Capturing CUDA graphs (decode, FULL):  71%|███████▏  | 25/35 [00:03<00:01,  6.41it/s]Capturing CUDA graphs (decode, FULL):  74%|███████▍  | 26/35 [00:03<00:01,  6.32it/s]Capturing CUDA graphs (decode, FULL):  77%|███████▋  | 27/35 [00:03<00:01,  6.35it/s]Capturing CUDA graphs (decode, FULL):  80%|████████  | 28/35 [00:03<00:01,  6.24it/s]Capturing CUDA graphs (decode, FULL):  83%|████████▎ | 29/35 [00:03<00:00,  6.13it/s]Capturing CUDA graphs (decode, FULL):  86%|████████▌ | 30/35 [00:03<00:00,  6.33it/s]Capturing CUDA graphs (decode, FULL):  89%|████████▊ | 31/35 [00:04<00:00,  6.21it/s]Capturing CUDA graphs (decode, FULL):  91%|█████████▏| 32/35 [00:04<00:00,  6.61it/s]Capturing CUDA graphs (decode, FULL):  94%|█████████▍| 33/35 [00:04<00:00,  7.22it/s]Capturing CUDA graphs (decode, FULL): 100%|██████████| 35/35 [00:04<00:00,  9.23it/s]Capturing CUDA graphs (decode, FULL): 100%|██████████| 35/35 [00:04<00:00,  7.89it/s]
+(EngineCore pid=900233) INFO 12-27 20:02:10 [gpu_model_runner.py:6046] Graph capturing finished in 12 secs, took 2.77 GiB
+(EngineCore pid=900233) INFO 12-27 20:02:10 [gpu_worker.py:597] CUDA graph pool memory: 2.77 GiB (actual), 2.84 GiB (estimated), difference: 0.07 GiB (2.6%).
+(EngineCore pid=900233) INFO 12-27 20:02:10 [core.py:283] init engine (profile, create kv cache, warmup model) took 33.89 seconds
+(EngineCore pid=900233) INFO 12-27 20:02:10 [vllm.py:790] Asynchronous scheduling is enabled.
+[SST-2 qwen P2] 12 ok, 0 flagged (12/872 todo, 0.12 item/s, ETA 7246s)
+[SST-2 qwen P2] 24 ok, 0 flagged (24/872 todo, 0.23 item/s, ETA 3639s)
+[SST-2 qwen P2] 36 ok, 0 flagged (36/872 todo, 0.34 item/s, ETA 2441s)
+[SST-2 qwen P2] 48 ok, 0 flagged (48/872 todo, 0.45 item/s, ETA 1840s)
+[SST-2 qwen P2] 60 ok, 0 flagged (60/872 todo, 0.55 item/s, ETA 1475s)
+[SST-2 qwen P2] 72 ok, 0 flagged (72/872 todo, 0.65 item/s, ETA 1232s)
+[SST-2 qwen P2] 84 ok, 0 flagged (84/872 todo, 0.75 item/s, ETA 1057s)
+[SST-2 qwen P2] 96 ok, 0 flagged (96/872 todo, 0.84 item/s, ETA 926s)
+[SST-2 qwen P2] 108 ok, 0 flagged (108/872 todo, 0.93 item/s, ETA 822s)
+[SST-2 qwen P2] 120 ok, 0 flagged (120/872 todo, 1.03 item/s, ETA 733s)
+[SST-2 qwen P2] 132 ok, 0 flagged (132/872 todo, 1.12 item/s, ETA 661s)
+[SST-2 qwen P2] 144 ok, 0 flagged (144/872 todo, 1.20 item/s, ETA 605s)
+[SST-2 qwen P2] 156 ok, 0 flagged (156/872 todo, 1.28 item/s, ETA 558s)
+[SST-2 qwen P2] 168 ok, 0 flagged (168/872 todo, 1.36 item/s, ETA 517s)
+[SST-2 qwen P2] 180 ok, 0 flagged (180/872 todo, 1.44 item/s, ETA 481s)
+[SST-2 qwen P2] 192 ok, 0 flagged (192/872 todo, 1.51 item/s, ETA 450s)
+[SST-2 qwen P2] 204 ok, 0 flagged (204/872 todo, 1.58 item/s, ETA 422s)
+[SST-2 qwen P2] 216 ok, 0 flagged (216/872 todo, 1.65 item/s, ETA 397s)
+[SST-2 qwen P2] 228 ok, 0 flagged (228/872 todo, 1.72 item/s, ETA 375s)
+[SST-2 qwen P2] 240 ok, 0 flagged (240/872 todo, 1.78 item/s, ETA 354s)
+[SST-2 qwen P2] 252 ok, 0 flagged (252/872 todo, 1.85 item/s, ETA 336s)
+[SST-2 qwen P2] 264 ok, 0 flagged (264/872 todo, 1.91 item/s, ETA 318s)
+[SST-2 qwen P2] 276 ok, 0 flagged (276/872 todo, 1.97 item/s, ETA 303s)
+[SST-2 qwen P2] 288 ok, 0 flagged (288/872 todo, 2.03 item/s, ETA 288s)
+[SST-2 qwen P2] 300 ok, 0 flagged (300/872 todo, 2.09 item/s, ETA 274s)
+[SST-2 qwen P2] 312 ok, 0 flagged (312/872 todo, 2.14 item/s, ETA 262s)
+[SST-2 qwen P2] 324 ok, 0 flagged (324/872 todo, 2.20 item/s, ETA 249s)
+[SST-2 qwen P2] 336 ok, 0 flagged (336/872 todo, 2.25 item/s, ETA 238s)
+[SST-2 qwen P2] 348 ok, 0 flagged (348/872 todo, 2.30 item/s, ETA 228s)
+[SST-2 qwen P2] 360 ok, 0 flagged (360/872 todo, 2.35 item/s, ETA 218s)
+[SST-2 qwen P2] 372 ok, 0 flagged (372/872 todo, 2.40 item/s, ETA 208s)
+[SST-2 qwen P2] 384 ok, 0 flagged (384/872 todo, 2.45 item/s, ETA 199s)
+[SST-2 qwen P2] 396 ok, 0 flagged (396/872 todo, 2.51 item/s, ETA 189s)
+[SST-2 qwen P2] 408 ok, 0 flagged (408/872 todo, 2.58 item/s, ETA 180s)
+[SST-2 qwen P2] 420 ok, 0 flagged (420/872 todo, 2.63 item/s, ETA 172s)
+[SST-2 qwen P2] 432 ok, 0 flagged (432/872 todo, 2.67 item/s, ETA 165s)
+[SST-2 qwen P2] 444 ok, 0 flagged (444/872 todo, 2.71 item/s, ETA 158s)
+[SST-2 qwen P2] 456 ok, 0 flagged (456/872 todo, 2.75 item/s, ETA 151s)
+[SST-2 qwen P2] 468 ok, 0 flagged (468/872 todo, 2.79 item/s, ETA 145s)
+[SST-2 qwen P2] 480 ok, 0 flagged (480/872 todo, 2.83 item/s, ETA 138s)
+[SST-2 qwen P2] 492 ok, 0 flagged (492/872 todo, 2.87 item/s, ETA 132s)
+[SST-2 qwen P2] 504 ok, 0 flagged (504/872 todo, 2.91 item/s, ETA 126s)
+[SST-2 qwen P2] 516 ok, 0 flagged (516/872 todo, 2.95 item/s, ETA 121s)
+[SST-2 qwen P2] 528 ok, 0 flagged (528/872 todo, 2.98 item/s, ETA 115s)
+[SST-2 qwen P2] 540 ok, 0 flagged (540/872 todo, 3.02 item/s, ETA 110s)
+[SST-2 qwen P2] 552 ok, 0 flagged (552/872 todo, 3.05 item/s, ETA 105s)
+[SST-2 qwen P2] 564 ok, 0 flagged (564/872 todo, 3.09 item/s, ETA 100s)
+[SST-2 qwen P2] 576 ok, 0 flagged (576/872 todo, 3.12 item/s, ETA 95s)
+[SST-2 qwen P2] 588 ok, 0 flagged (588/872 todo, 3.15 item/s, ETA 90s)
+[SST-2 qwen P2] 600 ok, 0 flagged (600/872 todo, 3.19 item/s, ETA 85s)
+[SST-2 qwen P2] 612 ok, 0 flagged (612/872 todo, 3.22 item/s, ETA 81s)
+[SST-2 qwen P2] 624 ok, 0 flagged (624/872 todo, 3.25 item/s, ETA 76s)
+[SST-2 qwen P2] 636 ok, 0 flagged (636/872 todo, 3.28 item/s, ETA 72s)
+[SST-2 qwen P2] 648 ok, 0 flagged (648/872 todo, 3.31 item/s, ETA 68s)
+[SST-2 qwen P2] 660 ok, 0 flagged (660/872 todo, 3.34 item/s, ETA 63s)
+[SST-2 qwen P2] 672 ok, 0 flagged (672/872 todo, 3.39 item/s, ETA 59s)
+[SST-2 qwen P2] 684 ok, 0 flagged (684/872 todo, 3.43 item/s, ETA 55s)
+[SST-2 qwen P2] 696 ok, 0 flagged (696/872 todo, 3.46 item/s, ETA 51s)
+[SST-2 qwen P2] 708 ok, 0 flagged (708/872 todo, 3.49 item/s, ETA 47s)
+[SST-2 qwen P2] 720 ok, 0 flagged (720/872 todo, 3.51 item/s, ETA 43s)
+[SST-2 qwen P2] 732 ok, 0 flagged (732/872 todo, 3.54 item/s, ETA 40s)
+[SST-2 qwen P2] 744 ok, 0 flagged (744/872 todo, 3.57 item/s, ETA 36s)
+[SST-2 qwen P2] 756 ok, 0 flagged (756/872 todo, 3.59 item/s, ETA 32s)
+[SST-2 qwen P2] 768 ok, 0 flagged (768/872 todo, 3.62 item/s, ETA 29s)
+[SST-2 qwen P2] 780 ok, 0 flagged (780/872 todo, 3.64 item/s, ETA 25s)
+[SST-2 qwen P2] 792 ok, 0 flagged (792/872 todo, 3.66 item/s, ETA 22s)
+[SST-2 qwen P2] 804 ok, 0 flagged (804/872 todo, 3.68 item/s, ETA 18s)
+[SST-2 qwen P2] 816 ok, 0 flagged (816/872 todo, 3.71 item/s, ETA 15s)
+[SST-2 qwen P2] 828 ok, 0 flagged (828/872 todo, 3.73 item/s, ETA 12s)
+[SST-2 qwen P2] 840 ok, 0 flagged (840/872 todo, 3.75 item/s, ETA 9s)
+[SST-2 qwen P2] 852 ok, 0 flagged (852/872 todo, 3.78 item/s, ETA 5s)
+[SST-2 qwen P2] 864 ok, 0 flagged (864/872 todo, 3.80 item/s, ETA 2s)
+[SST-2 qwen P2] 872 ok, 0 flagged (872/872 todo, 3.81 item/s, ETA 0s)
+[STATS SST-2 qwen P2] {'total': 872, 'ok': 872, 'missing_parts': 0, 'main_trunc': 0, 'parse_failed': 0, 'sample_fail': 0, 'E': 65, 'A': 11, 'B': 3, 'acc': 0.9255, 'rate_A': 0.0126, 'rate_B': 0.0034, 'max_tokens': 32}
+[AGNews qwen P2] total=1000 cached_ok=0 prev_fail=0 todo=1000 max_tokens=32 allow_malformed=True
+[AGNews qwen P2] 12 ok, 0 flagged (12/1000 todo, 3.75 item/s, ETA 263s)
+[AGNews qwen P2] 24 ok, 0 flagged (24/1000 todo, 3.75 item/s, ETA 260s)
+[AGNews qwen P2] 36 ok, 0 flagged (36/1000 todo, 3.96 item/s, ETA 243s)
+[AGNews qwen P2] 48 ok, 0 flagged (48/1000 todo, 4.54 item/s, ETA 210s)
+[AGNews qwen P2] 60 ok, 0 flagged (60/1000 todo, 4.37 item/s, ETA 215s)
+[AGNews qwen P2] 72 ok, 0 flagged (72/1000 todo, 4.24 item/s, ETA 219s)
+[AGNews qwen P2] 84 ok, 0 flagged (84/1000 todo, 4.16 item/s, ETA 220s)
+[AGNews qwen P2] 96 ok, 0 flagged (96/1000 todo, 4.12 item/s, ETA 219s)
+[AGNews qwen P2] 108 ok, 0 flagged (108/1000 todo, 4.08 item/s, ETA 219s)
+[AGNews qwen P2] 120 ok, 0 flagged (120/1000 todo, 4.04 item/s, ETA 218s)
+[AGNews qwen P2] 132 ok, 0 flagged (132/1000 todo, 4.01 item/s, ETA 216s)
+[AGNews qwen P2] 144 ok, 0 flagged (144/1000 todo, 3.99 item/s, ETA 215s)
+[AGNews qwen P2] 156 ok, 0 flagged (156/1000 todo, 3.96 item/s, ETA 213s)
+[AGNews qwen P2] 168 ok, 0 flagged (168/1000 todo, 3.94 item/s, ETA 211s)
+[AGNews qwen P2] 180 ok, 0 flagged (180/1000 todo, 3.92 item/s, ETA 209s)
+[AGNews qwen P2] 192 ok, 0 flagged (192/1000 todo, 3.91 item/s, ETA 207s)
+[AGNews qwen P2] 204 ok, 0 flagged (204/1000 todo, 4.01 item/s, ETA 199s)
+[AGNews qwen P2] 216 ok, 0 flagged (216/1000 todo, 4.12 item/s, ETA 190s)
+[AGNews qwen P2] 228 ok, 0 flagged (228/1000 todo, 4.17 item/s, ETA 185s)
+[AGNews qwen P2] 240 ok, 0 flagged (240/1000 todo, 4.22 item/s, ETA 180s)
+[AGNews qwen P2] 252 ok, 0 flagged (252/1000 todo, 4.26 item/s, ETA 176s)
+[AGNews qwen P2] 264 ok, 0 flagged (264/1000 todo, 4.30 item/s, ETA 171s)
+[AGNews qwen P2] 276 ok, 0 flagged (276/1000 todo, 4.34 item/s, ETA 167s)
+[AGNews qwen P2] 288 ok, 0 flagged (288/1000 todo, 4.38 item/s, ETA 163s)
+[AGNews qwen P2] 300 ok, 0 flagged (300/1000 todo, 4.41 item/s, ETA 159s)
+[AGNews qwen P2] 312 ok, 0 flagged (312/1000 todo, 4.44 item/s, ETA 155s)
+[AGNews qwen P2] 324 ok, 0 flagged (324/1000 todo, 4.45 item/s, ETA 152s)
+[AGNews qwen P2] 336 ok, 0 flagged (336/1000 todo, 4.48 item/s, ETA 148s)
+[AGNews qwen P2] 348 ok, 0 flagged (348/1000 todo, 4.50 item/s, ETA 145s)
+[AGNews qwen P2] 360 ok, 0 flagged (360/1000 todo, 4.50 item/s, ETA 142s)
+[AGNews qwen P2] 372 ok, 0 flagged (372/1000 todo, 4.52 item/s, ETA 139s)
+[AGNews qwen P2] 384 ok, 0 flagged (384/1000 todo, 4.54 item/s, ETA 136s)
+[AGNews qwen P2] 396 ok, 0 flagged (396/1000 todo, 4.56 item/s, ETA 132s)
+[AGNews qwen P2] 408 ok, 0 flagged (408/1000 todo, 4.56 item/s, ETA 130s)
+[AGNews qwen P2] 420 ok, 0 flagged (420/1000 todo, 4.58 item/s, ETA 127s)
+[AGNews qwen P2] 432 ok, 0 flagged (432/1000 todo, 4.60 item/s, ETA 124s)
+[AGNews qwen P2] 444 ok, 0 flagged (444/1000 todo, 4.61 item/s, ETA 121s)
+[AGNews qwen P2] 456 ok, 0 flagged (456/1000 todo, 4.64 item/s, ETA 117s)
+[AGNews qwen P2] 468 ok, 0 flagged (468/1000 todo, 4.67 item/s, ETA 114s)
+[AGNews qwen P2] 480 ok, 0 flagged (480/1000 todo, 4.68 item/s, ETA 111s)
+[AGNews qwen P2] 492 ok, 0 flagged (492/1000 todo, 4.71 item/s, ETA 108s)
+[AGNews qwen P2] 504 ok, 0 flagged (504/1000 todo, 4.71 item/s, ETA 105s)
+[AGNews qwen P2] 516 ok, 0 flagged (516/1000 todo, 4.73 item/s, ETA 102s)
+[AGNews qwen P2] 528 ok, 0 flagged (528/1000 todo, 4.72 item/s, ETA 100s)
+[AGNews qwen P2] 540 ok, 0 flagged (540/1000 todo, 4.73 item/s, ETA 97s)
+[AGNews qwen P2] 552 ok, 0 flagged (552/1000 todo, 4.77 item/s, ETA 94s)
+[AGNews qwen P2] 564 ok, 0 flagged (564/1000 todo, 4.76 item/s, ETA 92s)
+[AGNews qwen P2] 576 ok, 0 flagged (576/1000 todo, 4.73 item/s, ETA 90s)
+[AGNews qwen P2] 588 ok, 0 flagged (588/1000 todo, 4.71 item/s, ETA 87s)
+[AGNews qwen P2] 600 ok, 0 flagged (600/1000 todo, 4.69 item/s, ETA 85s)
+[AGNews qwen P2] 612 ok, 0 flagged (612/1000 todo, 4.67 item/s, ETA 83s)
+[AGNews qwen P2] 624 ok, 0 flagged (624/1000 todo, 4.65 item/s, ETA 81s)
+[AGNews qwen P2] 636 ok, 0 flagged (636/1000 todo, 4.63 item/s, ETA 79s)
+[AGNews qwen P2] 648 ok, 0 flagged (648/1000 todo, 4.61 item/s, ETA 76s)
+[AGNews qwen P2] 660 ok, 0 flagged (660/1000 todo, 4.60 item/s, ETA 74s)
+[AGNews qwen P2] 672 ok, 0 flagged (672/1000 todo, 4.58 item/s, ETA 72s)
+[AGNews qwen P2] 684 ok, 0 flagged (684/1000 todo, 4.57 item/s, ETA 69s)
+[AGNews qwen P2] 696 ok, 0 flagged (696/1000 todo, 4.55 item/s, ETA 67s)
+[AGNews qwen P2] 708 ok, 0 flagged (708/1000 todo, 4.54 item/s, ETA 64s)
+[AGNews qwen P2] 720 ok, 0 flagged (720/1000 todo, 4.57 item/s, ETA 61s)
+[AGNews qwen P2] 732 ok, 0 flagged (732/1000 todo, 4.60 item/s, ETA 58s)
+[AGNews qwen P2] 744 ok, 0 flagged (744/1000 todo, 4.61 item/s, ETA 56s)
+[AGNews qwen P2] 756 ok, 0 flagged (756/1000 todo, 4.62 item/s, ETA 53s)
+[AGNews qwen P2] 768 ok, 0 flagged (768/1000 todo, 4.62 item/s, ETA 50s)
+[AGNews qwen P2] 780 ok, 0 flagged (780/1000 todo, 4.63 item/s, ETA 47s)
+[AGNews qwen P2] 792 ok, 0 flagged (792/1000 todo, 4.64 item/s, ETA 45s)
+[AGNews qwen P2] 804 ok, 0 flagged (804/1000 todo, 4.64 item/s, ETA 42s)
+[AGNews qwen P2] 816 ok, 0 flagged (816/1000 todo, 4.65 item/s, ETA 40s)
+[AGNews qwen P2] 828 ok, 0 flagged (828/1000 todo, 4.65 item/s, ETA 37s)
+[AGNews qwen P2] 840 ok, 0 flagged (840/1000 todo, 4.66 item/s, ETA 34s)
+[AGNews qwen P2] 852 ok, 0 flagged (852/1000 todo, 4.66 item/s, ETA 32s)
+[AGNews qwen P2] 864 ok, 0 flagged (864/1000 todo, 4.66 item/s, ETA 29s)
+[AGNews qwen P2] 876 ok, 0 flagged (876/1000 todo, 4.68 item/s, ETA 27s)
+[AGNews qwen P2] 888 ok, 0 flagged (888/1000 todo, 4.68 item/s, ETA 24s)
+[AGNews qwen P2] 900 ok, 0 flagged (900/1000 todo, 4.68 item/s, ETA 21s)
+[AGNews qwen P2] 912 ok, 0 flagged (912/1000 todo, 4.69 item/s, ETA 19s)
+[AGNews qwen P2] 924 ok, 0 flagged (924/1000 todo, 4.72 item/s, ETA 16s)
+[AGNews qwen P2] 936 ok, 0 flagged (936/1000 todo, 4.70 item/s, ETA 14s)
+[AGNews qwen P2] 948 ok, 0 flagged (948/1000 todo, 4.69 item/s, ETA 11s)
+[AGNews qwen P2] 960 ok, 0 flagged (960/1000 todo, 4.67 item/s, ETA 9s)
+[AGNews qwen P2] 972 ok, 0 flagged (972/1000 todo, 4.66 item/s, ETA 6s)
+[AGNews qwen P2] 984 ok, 0 flagged (984/1000 todo, 4.65 item/s, ETA 3s)
+[AGNews qwen P2] 996 ok, 0 flagged (996/1000 todo, 4.63 item/s, ETA 1s)
+[AGNews qwen P2] 1000 ok, 0 flagged (1000/1000 todo, 4.63 item/s, ETA 0s)
+[STATS AGNews qwen P2] {'total': 1000, 'ok': 1000, 'missing_parts': 0, 'main_trunc': 0, 'parse_failed': 0, 'sample_fail': 0, 'E': 317, 'A': 0, 'B': 0, 'acc': 0.683, 'rate_A': 0.0, 'rate_B': 0.0, 'max_tokens': 32}
+[HotpotQA qwen P2] total=1000 cached_ok=0 prev_fail=0 todo=1000 max_tokens=256 allow_malformed=True
+[HotpotQA qwen P2] 12 ok, 0 flagged (12/1000 todo, 2.96 item/s, ETA 334s)
+[HotpotQA qwen P2] 24 ok, 0 flagged (24/1000 todo, 3.75 item/s, ETA 260s)
+[HotpotQA qwen P2] 36 ok, 0 flagged (36/1000 todo, 3.29 item/s, ETA 293s)
+[HotpotQA qwen P2] 48 ok, 0 flagged (48/1000 todo, 2.95 item/s, ETA 323s)
+[HotpotQA qwen P2] 60 ok, 0 flagged (60/1000 todo, 2.85 item/s, ETA 329s)
+[HotpotQA qwen P2] 72 ok, 0 flagged (72/1000 todo, 2.72 item/s, ETA 341s)
+[HotpotQA qwen P2] 84 ok, 0 flagged (84/1000 todo, 2.79 item/s, ETA 328s)
+[HotpotQA qwen P2] 96 ok, 0 flagged (96/1000 todo, 2.87 item/s, ETA 314s)
+[HotpotQA qwen P2] 108 ok, 0 flagged (108/1000 todo, 2.80 item/s, ETA 318s)
+[HotpotQA qwen P2] 120 ok, 0 flagged (120/1000 todo, 2.73 item/s, ETA 322s)
+[HotpotQA qwen P2] 132 ok, 0 flagged (132/1000 todo, 2.71 item/s, ETA 320s)
+[HotpotQA qwen P2] 144 ok, 0 flagged (144/1000 todo, 2.70 item/s, ETA 317s)
+[HotpotQA qwen P2] 156 ok, 0 flagged (156/1000 todo, 2.77 item/s, ETA 304s)
+[HotpotQA qwen P2] 168 ok, 0 flagged (168/1000 todo, 2.78 item/s, ETA 299s)
+[HotpotQA qwen P2] 180 ok, 0 flagged (180/1000 todo, 2.76 item/s, ETA 298s)
+[HotpotQA qwen P2] 192 ok, 0 flagged (192/1000 todo, 2.75 item/s, ETA 294s)
+[HotpotQA qwen P2] 204 ok, 0 flagged (204/1000 todo, 2.68 item/s, ETA 296s)
+[HotpotQA qwen P2] 216 ok, 0 flagged (216/1000 todo, 2.68 item/s, ETA 293s)
+[HotpotQA qwen P2] 228 ok, 0 flagged (228/1000 todo, 2.71 item/s, ETA 285s)
+[HotpotQA qwen P2] 240 ok, 0 flagged (240/1000 todo, 2.63 item/s, ETA 288s)
+[HotpotQA qwen P2] 252 ok, 0 flagged (252/1000 todo, 2.60 item/s, ETA 287s)
+[HotpotQA qwen P2] 264 ok, 0 flagged (264/1000 todo, 2.59 item/s, ETA 284s)
+[HotpotQA qwen P2] 276 ok, 0 flagged (276/1000 todo, 2.61 item/s, ETA 278s)
+[HotpotQA qwen P2] 288 ok, 0 flagged (288/1000 todo, 2.66 item/s, ETA 268s)
+[HotpotQA qwen P2] 300 ok, 0 flagged (300/1000 todo, 2.69 item/s, ETA 261s)
+[HotpotQA qwen P2] 312 ok, 0 flagged (312/1000 todo, 2.70 item/s, ETA 255s)
+[HotpotQA qwen P2] 324 ok, 0 flagged (324/1000 todo, 2.73 item/s, ETA 248s)
+[HotpotQA qwen P2] 336 ok, 0 flagged (336/1000 todo, 2.75 item/s, ETA 241s)
+[HotpotQA qwen P2] 348 ok, 0 flagged (348/1000 todo, 2.77 item/s, ETA 235s)
+[HotpotQA qwen P2] 360 ok, 0 flagged (360/1000 todo, 2.76 item/s, ETA 232s)
+[HotpotQA qwen P2] 372 ok, 0 flagged (372/1000 todo, 2.78 item/s, ETA 226s)
+[HotpotQA qwen P2] 384 ok, 0 flagged (384/1000 todo, 2.78 item/s, ETA 221s)
+[HotpotQA qwen P2] 396 ok, 0 flagged (396/1000 todo, 2.80 item/s, ETA 216s)
+[HotpotQA qwen P2] 408 ok, 0 flagged (408/1000 todo, 2.84 item/s, ETA 209s)
+[HotpotQA qwen P2] 420 ok, 0 flagged (420/1000 todo, 2.88 item/s, ETA 201s)
+[HotpotQA qwen P2] 432 ok, 0 flagged (432/1000 todo, 2.92 item/s, ETA 195s)
+[HotpotQA qwen P2] 444 ok, 0 flagged (444/1000 todo, 2.95 item/s, ETA 188s)
+[HotpotQA qwen P2] 456 ok, 0 flagged (456/1000 todo, 2.99 item/s, ETA 182s)
+[HotpotQA qwen P2] 468 ok, 0 flagged (468/1000 todo, 3.03 item/s, ETA 176s)
+[HotpotQA qwen P2] 480 ok, 0 flagged (480/1000 todo, 3.06 item/s, ETA 170s)
+[HotpotQA qwen P2] 492 ok, 0 flagged (492/1000 todo, 3.09 item/s, ETA 164s)
+[HotpotQA qwen P2] 504 ok, 0 flagged (504/1000 todo, 3.12 item/s, ETA 159s)
+[HotpotQA qwen P2] 516 ok, 0 flagged (516/1000 todo, 3.15 item/s, ETA 154s)
+[HotpotQA qwen P2] 528 ok, 0 flagged (528/1000 todo, 3.18 item/s, ETA 148s)
+[HotpotQA qwen P2] 540 ok, 0 flagged (540/1000 todo, 3.21 item/s, ETA 143s)
+[HotpotQA qwen P2] 552 ok, 0 flagged (552/1000 todo, 3.23 item/s, ETA 139s)
+[HotpotQA qwen P2] 564 ok, 0 flagged (564/1000 todo, 3.22 item/s, ETA 136s)
+[HotpotQA qwen P2] 576 ok, 0 flagged (576/1000 todo, 3.19 item/s, ETA 133s)
+[HotpotQA qwen P2] 588 ok, 0 flagged (588/1000 todo, 3.17 item/s, ETA 130s)
+[HotpotQA qwen P2] 600 ok, 0 flagged (600/1000 todo, 3.16 item/s, ETA 127s)
+[HotpotQA qwen P2] 612 ok, 0 flagged (612/1000 todo, 3.14 item/s, ETA 123s)
+[HotpotQA qwen P2] 624 ok, 0 flagged (624/1000 todo, 3.13 item/s, ETA 120s)
+[HotpotQA qwen P2] 636 ok, 0 flagged (636/1000 todo, 3.11 item/s, ETA 117s)
+[HotpotQA qwen P2] 648 ok, 0 flagged (648/1000 todo, 3.09 item/s, ETA 114s)
+[HotpotQA qwen P2] 660 ok, 0 flagged (660/1000 todo, 3.07 item/s, ETA 111s)
+[HotpotQA qwen P2] 672 ok, 0 flagged (672/1000 todo, 3.06 item/s, ETA 107s)
+[HotpotQA qwen P2] 684 ok, 0 flagged (684/1000 todo, 3.04 item/s, ETA 104s)
+[HotpotQA qwen P2] 696 ok, 0 flagged (696/1000 todo, 3.02 item/s, ETA 101s)
+[HotpotQA qwen P2] 708 ok, 0 flagged (708/1000 todo, 3.01 item/s, ETA 97s)
+[HotpotQA qwen P2] 720 ok, 0 flagged (720/1000 todo, 3.00 item/s, ETA 93s)
+[HotpotQA qwen P2] 732 ok, 0 flagged (732/1000 todo, 2.98 item/s, ETA 90s)
+[HotpotQA qwen P2] 744 ok, 0 flagged (744/1000 todo, 2.97 item/s, ETA 86s)
+[HotpotQA qwen P2] 756 ok, 0 flagged (756/1000 todo, 2.96 item/s, ETA 82s)
+[HotpotQA qwen P2] 768 ok, 0 flagged (768/1000 todo, 2.95 item/s, ETA 79s)
+[HotpotQA qwen P2] 780 ok, 0 flagged (780/1000 todo, 2.93 item/s, ETA 75s)
+[HotpotQA qwen P2] 792 ok, 0 flagged (792/1000 todo, 2.91 item/s, ETA 71s)
+[HotpotQA qwen P2] 804 ok, 0 flagged (804/1000 todo, 2.90 item/s, ETA 67s)
+[HotpotQA qwen P2] 816 ok, 0 flagged (816/1000 todo, 2.89 item/s, ETA 64s)
+[HotpotQA qwen P2] 828 ok, 0 flagged (828/1000 todo, 2.89 item/s, ETA 60s)
+[HotpotQA qwen P2] 840 ok, 0 flagged (840/1000 todo, 2.88 item/s, ETA 56s)
+[HotpotQA qwen P2] 852 ok, 0 flagged (852/1000 todo, 2.87 item/s, ETA 52s)
+[HotpotQA qwen P2] 864 ok, 0 flagged (864/1000 todo, 2.85 item/s, ETA 48s)
+[HotpotQA qwen P2] 876 ok, 0 flagged (876/1000 todo, 2.84 item/s, ETA 44s)
+[HotpotQA qwen P2] 888 ok, 0 flagged (888/1000 todo, 2.83 item/s, ETA 40s)
+[HotpotQA qwen P2] 900 ok, 0 flagged (900/1000 todo, 2.83 item/s, ETA 35s)
+[HotpotQA qwen P2] 912 ok, 0 flagged (912/1000 todo, 2.82 item/s, ETA 31s)
+[HotpotQA qwen P2] 924 ok, 0 flagged (924/1000 todo, 2.81 item/s, ETA 27s)
+[HotpotQA qwen P2] 936 ok, 0 flagged (936/1000 todo, 2.81 item/s, ETA 23s)
+[HotpotQA qwen P2] 948 ok, 0 flagged (948/1000 todo, 2.80 item/s, ETA 19s)
+[HotpotQA qwen P2] 960 ok, 0 flagged (960/1000 todo, 2.78 item/s, ETA 14s)
+[HotpotQA qwen P2] 972 ok, 0 flagged (972/1000 todo, 2.77 item/s, ETA 10s)
+[HotpotQA qwen P2] 984 ok, 0 flagged (984/1000 todo, 2.76 item/s, ETA 6s)
+[HotpotQA qwen P2] 996 ok, 0 flagged (996/1000 todo, 2.76 item/s, ETA 1s)
+[HotpotQA qwen P2] 1000 ok, 0 flagged (1000/1000 todo, 2.76 item/s, ETA 0s)
+[STATS HotpotQA qwen P2] {'total': 1000, 'ok': 1000, 'missing_parts': 0, 'main_trunc': 0, 'parse_failed': 0, 'sample_fail': 0, 'E': 592, 'A': 127, 'B': 496, 'acc': 0.408, 'rate_A': 0.127, 'rate_B': 0.496, 'max_tokens': 256}
+[FinQA qwen P2] total=1147 cached_ok=0 prev_fail=0 todo=1147 max_tokens=2048 allow_malformed=True
+[FinQA qwen P2] 12 ok, 0 flagged (12/1147 todo, 0.74 item/s, ETA 1537s)
+[FinQA qwen P2] 24 ok, 0 flagged (24/1147 todo, 0.76 item/s, ETA 1485s)
+[FinQA qwen P2] 36 ok, 0 flagged (36/1147 todo, 0.42 item/s, ETA 2665s)
+[FinQA qwen P2] 48 ok, 1 flagged (48/1147 todo, 0.29 item/s, ETA 3840s)
+[FinQA qwen P2] 60 ok, 1 flagged (60/1147 todo, 0.32 item/s, ETA 3395s)
+[FinQA qwen P2] 72 ok, 2 flagged (72/1147 todo, 0.27 item/s, ETA 3958s)
+[FinQA qwen P2] 84 ok, 2 flagged (84/1147 todo, 0.31 item/s, ETA 3479s)
+[FinQA qwen P2] 96 ok, 4 flagged (96/1147 todo, 0.27 item/s, ETA 3931s)
+[FinQA qwen P2] 108 ok, 6 flagged (108/1147 todo, 0.24 item/s, ETA 4259s)
+[FinQA qwen P2] 120 ok, 8 flagged (120/1147 todo, 0.23 item/s, ETA 4490s)
+[FinQA qwen P2] 132 ok, 8 flagged (132/1147 todo, 0.25 item/s, ETA 4113s)
+[FinQA qwen P2] 144 ok, 8 flagged (144/1147 todo, 0.26 item/s, ETA 3865s)
+[FinQA qwen P2] 156 ok, 9 flagged (156/1147 todo, 0.25 item/s, ETA 4018s)
+[FinQA qwen P2] 168 ok, 10 flagged (168/1147 todo, 0.24 item/s, ETA 4151s)
+[FinQA qwen P2] 180 ok, 11 flagged (180/1147 todo, 0.23 item/s, ETA 4257s)
+[FinQA qwen P2] 192 ok, 12 flagged (192/1147 todo, 0.22 item/s, ETA 4338s)
+[FinQA qwen P2] 204 ok, 13 flagged (204/1147 todo, 0.21 item/s, ETA 4393s)
+srun: forcing job termination
+srun: Job step aborted: Waiting up to 32 seconds for job step to finish.
+slurmstepd: error: *** STEP 23895.66 ON [private] CANCELLED AT 2026-12-27T20:30:22 ***
+srun: error: [private]: task 0: Killed

@@ -1,0 +1,11 @@
+c to e 69 questions 6 cached parts
+d to f 69 questions 11 cached parts
+1194900 logs/terra-P2-e-20261228-031141.log
+1194901 logs/terra-P2-f-20261228-031141.log
+exit [0, 0]
+data/l1_cache/HotpotQA__terra__gpt-6.1-terra__P2.jsonl 999
+data/l1_cache/HotpotQA__terra__gpt-6.1-terra__P2.parts.jsonl 5994
+data/l1_cache/HotpotQA__terra__gpt-6.1-terra__P2.failures.jsonl 1
+data/l1_cache/FinQA__terra__gpt-6.1-terra__P2.jsonl 1147
+data/l1_cache/FinQA__terra__gpt-6.1-terra__P2.parts.jsonl 6882
+data/l1_cache/FinQA__terra__gpt-6.1-terra__P2.failures.jsonl 32
