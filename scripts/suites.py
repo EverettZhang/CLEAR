@@ -1,16 +1,19 @@
 """Experiment settings, audit streams and aggregation. No model imports."""
 from dataclasses import replace
+import json
+import re
 import time
 import numpy as np
 from src.core import CAPS, Grid, Window, budget, membership, phased
 from src.baselines import (METHODS, GRIDS, MONO, OURS, ROUTERS, SINGLE, baseline,
                            direct, logistic, power)
 from tools.cache import append, index, load, read, resume
-from src.scoring import TASKS, CLASSES
+from src.scoring import TASKS, CLASSES, JOINT_TASKS, number, ok
 from diagnostics import (reference, reversals, quality, oracle, synthetic, attribution,
-                         temperature)
+                         temperature, financial_reversals)
 
 CORE = ("CLEAR", "CLEAR-CB", "Late scan")
+CONTROLS = ("Matched scan", "Envelope CRC")
 FOUR = (*CORE, "Boot. CRC-C")
 BACKBONE = ("Late scan", *OURS[1:])
 CAP_GRID = (CAPS, (.1, .015, .015), (.05, .03, .03), (.05, .015, .015))
@@ -25,7 +28,7 @@ HYP = [("default", {})]+[(f"{k}={v}", {k: v}) for k, values in (
     ("alpha", (.1,)), ("mode", ("Q",)), ("gamma", (0., .1))) for v in values]
 EXTRA = ("frontier", "fraction", "shift", "batch", "order", "grid", "calib", "noise",
          "hyp", "compute", "nonmono", "transfer", "trip", "m3", "synthetic", "prompt", "streams")
-SUITES = ("main", "baseline", "ablation", "backbone", "diagnostics", *EXTRA)
+SUITES = ("main", "baseline", "ablation", "backbone", "diagnostics", "finance", *EXTRA)
 
 
 def audits(N, n, stream, draws):
@@ -138,7 +141,7 @@ def evaluate(x, n, methods, cfg, key, *, u=CAPS, stream="C", detail=False, diagn
                     elif name == "CLEAR":
                         d = w.pass2()
                     elif name == "Tight":
-                        d = Window(grid, S, b, counts=C, tight=True).pass2()
+                        d = w.tight()
                     else:
                         d = w.joint()
                 elif name in ("CLEAR-CB", "CLEAR-Q", "CLEAR-Phased"):
@@ -162,7 +165,16 @@ def evaluate(x, n, methods, cfg, key, *, u=CAPS, stream="C", detail=False, diagn
             row = {"methods": metrics}
             if diagnostic:
                 base = outputs["CLEAR"]
-                diag = reference(w, base)
+                refined = {m: outputs[m] for m in ("Tight", "CLEAR+Joint") if m in outputs}
+                diag = reference(w, base, refined)
+                previous = base.action
+                for name, decision in refined.items():
+                    if ((previous > 0) & (decision.action != previous)).any():
+                        raise ValueError(f"{x.task}/{key}/{draw}: {name} changed a release")
+                    previous = decision.action
+                if "Matched scan" in outputs and len(w.F) == 1:
+                    if (outputs["Matched scan"].action != base.action).any():
+                        raise ValueError(f"{x.task}/{key}/{draw}: full-review scan mismatch")
                 eligible = ((full-C) <= budget(x.N-n, u, pad=0)).all(axis=1)
                 saved = releases-(grid.actions(np.arange(len(grid.t))[:, None], S) > 0).sum(axis=1)
                 diag["oracle"] = float(saved[eligible].max()/x.N)
@@ -180,7 +192,7 @@ def evaluate(x, n, methods, cfg, key, *, u=CAPS, stream="C", detail=False, diagn
 
     result = {m: summarize([d["methods"][m] for d in draws], target.N, size, u) for m in methods}
     # A three-stage grid needs the complete middle score vector to set its cutoffs.
-    use_middle = (*GRIDS, "Equal-split CRC", "Aldirawi-Grid", "Det.-Stab.", "OOD",
+    use_middle = (*GRIDS, "Equal-split CRC", "Envelope CRC", "Aldirawi-Grid", "Det.-Stab.", "OOD",
                   "CLEAR", "CLEAR-1", "Tight", "CLEAR+Joint", "Stage 2 only")
     for name, stats in result.items():
         stats["skip2"] = stats["skip"] if x.M == 2 else float(name not in use_middle)
@@ -189,6 +201,8 @@ def evaluate(x, n, methods, cfg, key, *, u=CAPS, stream="C", detail=False, diagn
     if diagnostic:
         checks = [d["diagnostic"] for d in draws]
         groups = checks[0].get("attr", {})
+        meta["refined_dom"] = {k: sum(r["refined_dom"][k] for r in checks)
+                               for k in checks[0]["refined_dom"]}
         meta.update(dom=sum(r["dom"] for r in checks), total=sum(r["comparisons"] for r in checks),
                     within=min(r["within"] for r in checks),
                     spent=np.mean([r["used"] for r in checks], axis=0).tolist(),
@@ -198,6 +212,42 @@ def evaluate(x, n, methods, cfg, key, *, u=CAPS, stream="C", detail=False, diagn
     print(cfg.work.name, key, "draws", len(draws), "cached", min(len(draws), cached),
           "Saved", round(result[methods[0]]["saved"], 4), flush=True)
     return dict(meta=meta, methods=result)
+
+
+def finance_suite(x, n, cfg):
+    out = {}
+    methods = ("CLEAR", *CONTROLS, "Tight", "CLEAR+Joint")
+    out["original"] = evaluate(x, n, methods, cfg, "original", detail=True, diagnostic=True)
+    if x.task == "FinanceBench" and cfg.numeric_gold:
+        # Use the same model outputs. Only reference-dependent E and B change.
+        revised = json.loads(cfg.numeric_gold.read_text(encoding="utf-8"))[x.task]
+        ids = {uid: i for i, uid in enumerate(x.ids)}
+        gold, loss = x.gold.copy(), x.loss.copy()
+        for uid, value in revised.items():
+            i = ids[uid]
+            if number(gold[i]) is not None or number(value) is None:
+                raise ValueError(f"{uid}: expected a non-scalar reference and a scalar replacement")
+            gold[i] = value
+            loss[i, 1:, 0] = [not ok(p, value) for p in x.pred[i]]
+            loss[i, 1:, 2] = x.g[i, 2]*loss[i, 1:, 0]
+        out["normalized"] = evaluate(replace(x, gold=gold, loss=loss), n, methods, cfg,
+                                     "normalized", diagnostic=True)
+    if cfg.l0:
+        source = index(read(cfg.l0/f"{x.task}.jsonl"))
+        g, loss = x.g.copy(), x.loss.copy()
+        g[:, 2] |= [int(bool(re.search(r"\bpercentages?\b", source[i]["text"], re.I))) for i in x.ids]
+        loss[:, :, 2] = g[:, 2, None]*loss[:, :, 0]
+        extended = replace(x, g=g, loss=loss)
+        out["extended"] = evaluate(extended, n, methods, cfg, "extended", diagnostic=True)
+        out["extended_paths"] = financial_reversals(Grid(extended), audits(x.N, n, "C", cfg.draws))
+    out["paths"] = financial_reversals(Grid(x), audits(x.N, n, "C", cfg.draws))
+    out["no_credit"] = evaluate(x, n, ("CLEAR-Phased",), cfg, "no_credit")
+    for credit in (1., 1.70):
+        key = f"credit={credit}"
+        out[key] = evaluate(x, n, ("CLEAR-CB", "CLEAR-Q"), cfg, key,
+                            phase_kw=dict(indexed=False, credit=credit))
+    out["allocation"] = evaluate(x, n, ("CompCRC", "Remainder to late"), cfg, "allocation")
+    return out
 
 
 def stress(x, name, v):
@@ -280,7 +330,7 @@ def run(job):
 
     if suite == "main":
         methods = ("CLEAR", "CLEAR-Phased")+tuple(m for m in METHODS if m != "CLEAR")
-        methods += ("Tight",) if task in CLASSES else ()
+        methods += ("Tight",) if task in JOINT_TASKS else ()
         record("C", methods, detail=True)
         record("20", methods, count=x.N//5)
     elif suite == "baseline":
@@ -292,9 +342,11 @@ def run(job):
         record("R", ROUTERS, stream="R")
         record("B", SINGLE+("CLEAR-CB", "CLEAR-Q"), stream="B")
         record("S", FOUR, count=x.N//20, stream="S")
+    elif suite == "finance":
+        return finance_suite(x, n, cfg)
     elif suite == "diagnostics":
-        methods = ("CLEAR", "CLEAR-1", "CLEAR+Joint", "CLEAR-CB", "Late scan")
-        record("C", methods+(("Tight",) if task in CLASSES else ()), diagnostic=True)
+        methods = ("CLEAR", "CLEAR-1", "CLEAR+Joint", "CLEAR-CB", "Late scan", "Matched scan")
+        record("C", methods+(("Tight",) if task in JOINT_TASKS else ()), diagnostic=True)
         record("E", u=(.10, 1., 1.), detail=True)
         grid = Grid(x)
         out.update(mono=reversals(grid), quality=quality(x), oracle=oracle(x),
@@ -341,7 +393,6 @@ def run(job):
         record("R1", u=(.10, 1., 1.))
         record("R3")
         if cfg.l0:
-            import re
             src = index(read(cfg.l0/f"{task}.jsonl"))
             extra = np.array([[int(bool(re.search(p, src[i]["text"].lower()))) for p in
                               (r"\b(?:the|a)\b", r"\b(?:and|or)\b")] for i in x.ids], np.int8)

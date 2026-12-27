@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from itertools import product
 import numpy as np
-from .scoring import CLASSES, FIN, canonical, grade
+from .scoring import CLASSES, FIN, JOINT_TASKS, canonical, financial_patterns, grade
 
 CAPS = (.10, .03, .03)
 
@@ -105,8 +105,20 @@ class Grid:
     def joint_tables(self):
         if self.tables is None:
             x = self.x
-            if x.task not in CLASSES or x.g.shape[1] != 3:
-                raise ValueError("Joint requires a discrete classification batch")
+            if x.task in FIN:
+                # Pad shorter lists with the feasible all-wrong pattern. Only
+                # trace status A and the input mask are known about each item.
+                tables = np.zeros((2**x.M, *x.loss.shape), dtype=np.int8)
+                tables[:, :, 1:, 0] = 1
+                tables[:, :, 1:, 1] = x.loss[:, 1:, 1]
+                for i, pred in enumerate(x.pred):
+                    patterns = financial_patterns(pred)
+                    tables[:len(patterns), i, 1:, 0] = patterns
+                tables[:, :, 1:, 2] = tables[:, :, 1:, 0]*x.g[:, 2, None]
+                self.tables = tables
+                return tables
+            if x.task not in CLASSES:
+                raise ValueError("Joint requires financial QA or classification")
             self.tables = np.zeros((len(CLASSES[x.task]), *x.loss.shape), dtype=np.int8)
             for k, y in enumerate(CLASSES[x.task]):
                 for i, pred in enumerate(x.pred):
@@ -165,7 +177,7 @@ def scan(x, S, rank, balance, q):
 class Window:
     """Walk feasible policies until the first conflict, defer or unanimous stop."""
     def __init__(self, grid, S, b=None, *, counts=None, reserve=0, q=None, gamma=.05,
-                 order="bonus", tight=False, split="shared", bypass=False):
+                 order="bonus", tight=False, split="shared", bypass=False, original=None):
         self.grid = grid
         x = self.x = grid.x
         self.S = np.asarray(S, int)
@@ -173,7 +185,7 @@ class Window:
         self.I = I = np.flatnonzero(~audited)
         self.b = b = budget(len(S)) if b is None else np.asarray(b)
         self.q = x.M if q is None else q
-        self.rank = np.argsort(priority(x, gamma, order))
+        self.rank = np.argsort(priority(x, gamma, order)) if original is None else original.rank
         self.reserve, self.split = reserve, split
         self.C = grid.counts(self.S) if counts is None else counts
         cap = b//2 if split == "half" else b
@@ -185,9 +197,15 @@ class Window:
         self.agree = np.ones(len(I), bool)
         self.end = np.zeros(len(I), int)
         self.last = np.zeros(len(I), np.int8)
-        self._walk(np.arange(len(I)), bypass=bypass)
+        self.recovery = None
         self.p1 = np.zeros(x.N, np.int8)
-        self.p1[I] = np.where(self.agree, self.last, 0)
+        if original is not None:
+            previous = original.pass2()
+            self.called |= previous.called
+            self.p1[:] = previous.action
+        pending = np.flatnonzero(self.p1[I] == 0)
+        self._walk(pending, bypass=bypass)
+        self.p1[I[pending]] = np.where(self.agree[pending], self.last[pending], 0)
         self.z = np.zeros(len(I), np.int8)
         self.pools = {}
         self.base = None
@@ -238,7 +256,7 @@ class Window:
     def pass2(self):
         if self.base is not None:
             return self.base
-        pool = self.agree & (self.last == 0)
+        pool = self.agree & (self.last == 0) & (self.p1[self.I] == 0)
         self._scan(pool)
         valid = (self.end == 0) | (self.grid.keys[self.I, self.q] == self.first)
         out = self.pass1()
@@ -249,11 +267,29 @@ class Window:
         self.base = out
         return out
 
-    def joint(self):
+    def tight(self):
         base = self.pass2()
-        x = self.x
-        if x.task not in CLASSES:
+        if self.x.task not in JOINT_TASKS or self.maxima is not None:
             return base
+        if self.recovery is None:
+            self.recovery = Window(self.grid, self.S, self.b, counts=self.C, tight=True,
+                                   reserve=self.reserve, q=self.q, split=self.split, original=self)
+            d = self.recovery.pass2()
+            d.p1 = base.p1
+            d.info["closers"] = len(self.pools.keys() | self.recovery.pools.keys())
+        return self.recovery.pass2()
+
+    def joint(self):
+        base = self.tight()
+        if self.x.task not in JOINT_TASKS:
+            return base
+        window = self.recovery or self
+        out = window._recover_joint(base)
+        out.info["closers"] = len(self.pools.keys() | window.pools.keys())
+        return out
+
+    def _recover_joint(self, base):
+        x = self.x
         unresolved = base.action[self.I] == 0
         self.widths()
         self._scan(unresolved & (self.last == 0))
@@ -272,10 +308,9 @@ class Window:
                 z = np.where(a[win] == 0, self.z[J[idx]], a[win])
                 allowed[idx] &= (table[I[idx], 1:] <= table[I[idx], z][:, None]).all(axis=2)
                 pending = pending[~win]
-        out = Decision(base.action.copy(), base.called.copy(), self.p1, self.end+1)
+        out = Decision(base.action.copy(), base.called.copy(), base.p1, self.end+1)
         out.action[I] = np.where(allowed.any(axis=1), allowed.argmax(axis=1)+1, 0)
         out.called[I] = True
-        out.info["closers"] = len(self.pools)
         return out
 
 
@@ -296,6 +331,8 @@ def relay(x, S, phases, *, b, alpha=.15, credit=1., prefix=False):
         # Within a phase state changes only at audited admissions.
         start = 0
         for pos in np.r_[np.flatnonzero(audit[rows]), len(rows)]:
+            if start == len(rows):
+                break
             if gate and credit < 1-alpha-1e-12:
                 tripped |= route == 1
                 break
@@ -323,14 +360,16 @@ def relay(x, S, phases, *, b, alpha=.15, credit=1., prefix=False):
                     info={"credit": credit, "alpha": alpha})
 
 
-def phased(x, S, mode="CB", b=None, *, floor=.8, rho=.7, alpha=.15, credit=None, gamma=.05):
+def phased(x, S, mode="CB", b=None, *, floor=.8, rho=.7, alpha=.15, credit=None, gamma=.05,
+           indexed=None):
     if mode not in ("Phased", "CB", "Q"):
         raise ValueError(mode)
     b = budget(len(S)) if b is None else b
     tau = max(floor, np.quantile(x.s[:, 0], rho))
-    early = priority(x, order="s1", indexed=mode == "CB")
+    indexed = mode == "CB" if indexed is None else indexed
+    early = priority(x, order="s1", indexed=indexed)
     early = early[x.s[early, 0] >= tau]
-    late = priority(x, gamma, indexed=mode == "CB")
+    late = priority(x, gamma, indexed=indexed)
     if credit is None:
         credit = 1.70 if mode == "Q" else 1.
     return relay(x, S, [(1, early, None, mode != "Phased"), (x.M, late, None, mode == "Q")],
@@ -342,6 +381,6 @@ def route(x, S, method="CLEAR", u=CAPS):
     b = budget(len(S), u)
     if method in ("CLEAR-Phased", "CLEAR-CB", "CLEAR-Q"):
         return phased(x, S, method.split("-")[1], b=b)
-    w = Window(Grid(x), S, b, tight=method == "Tight")
+    w = Window(Grid(x), S, b)
     return {"CLEAR": w.pass2, "CLEAR-1": w.pass1, "CLEAR+Joint": w.joint,
-            "Tight": w.pass2}[method]()
+            "Tight": w.tight}[method]()

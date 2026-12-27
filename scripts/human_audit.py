@@ -6,10 +6,13 @@ from pathlib import Path
 import _env
 import numpy as np
 from tools.cache import dumps, index, save, read
-from src.scoring import TASKS, CLASSES, bonus
+from src.scoring import TASKS, CLASSES, FIN, bonus
 from report import csv_string
 
 FIELDS = ("E1", "E2", "A1", "A2", "B1", "B2", "e")
+FIN_TAGS = tuple(f"{name}_{j}" for j in (1, 2) for name in
+                 ("wrong_numerator", "wrong_denominator", "wrong_unit", "wrong_period",
+                  "arithmetic_present", "arithmetic_correct"))
 
 
 def export(args):
@@ -49,7 +52,7 @@ def export(args):
                 pack.append(dict(id=code, task=task, question=row["text"], context=row["context_2"],
                                  reference=row.get("original_gold", row["y_true"]),
                                  output_1=items[0], output_2=items[1],
-                                 **{field: "" for field in FIELDS}))
+                                 **{field: "" for field in FIELDS + (FIN_TAGS if task in FIN else ())}))
     save(args.out/"private_key.json", dumps(key))
     for tag in ("A", "B"):
         save(args.out/f"annotator_{tag}.csv", csv_string([pack[i] for i in rng.permutation(len(pack))]))

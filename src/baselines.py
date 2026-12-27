@@ -59,9 +59,13 @@ def monotone(name, x, S, u=CAPS):
         return relay(x, S, [(1, early, None, False)], b=b, prefix=True)
     if name == "Late scan":
         return relay(x, S, [(x.M, late, None, False)], b=b)
+    if name == "Matched scan":
+        return relay(x, S, [(x.M, priority(x), None, False)], b=b)
     half = budget(len(S), u, ".5")
     if name == "CompCRC":
         limits = (lambda _: half, lambda used: used + half)
+    elif name == "Remainder to late":
+        limits = (lambda _: half, lambda used: used + b-half)
     elif name == "ConfCascade":
         limits = (lambda _: budget(len(S), u, ".45"), None)
     else:
@@ -144,7 +148,11 @@ def tracks_pass(name, grid, S, counts, u, delta=.05):
 
 def grid_rule(name, grid, S, counts, u=CAPS, reps=200):
     x, n = grid.x, len(S)
-    if name in GRIDS[2:]:
+    if name == "Envelope CRC":
+        # The suffix maximum is taken before summing over audited questions.
+        envelope = np.maximum.accumulate(grid.losses(S)[::-1], axis=0)[::-1]
+        candidates = np.flatnonzero((envelope.sum(axis=1)+1 <= budget(n, u)).all(axis=1))
+    elif name in GRIDS[2:]:
         candidates = tracks_pass(name, grid, S, counts, u)
     else:
         if name == "Boot. CRC-C":
@@ -193,7 +201,7 @@ def baseline(name, grid, S, counts=None, u=CAPS, reps=200):
             out[rows[:end]] = a[rows[:end]]
         need = np.isfinite(grid.u[k]) & ((a == x.M) | (a == 0))
         return direct(x, S, out, membership(x.N, S) | need)
-    if name in MONO:
+    if name in MONO or name in ("Matched scan", "Remainder to late"):
         return monotone(name, x, S, u)
     if name in SINGLE:
         j = SINGLE.index(name)+1

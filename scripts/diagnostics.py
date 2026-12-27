@@ -4,10 +4,10 @@ from scipy.optimize import milp, LinearConstraint, Bounds, minimize_scalar
 from scipy.special import expit, logit
 from scipy.sparse import csr_matrix
 from src.core import Batch, budget
-from src.scoring import CLASSES
+from src.scoring import JOINT_TASKS
 
 
-def reference(w, result):
+def reference(w, result, refinements=None):
     """Independent replay on each V=S union {i}, vectorized by the winning policy.
 
     Replay all deferred audit rows under each query's own V balance. Insert i
@@ -36,8 +36,10 @@ def reference(w, result):
             if h is not None:
                 B[(B >= x.g[h]).all(axis=1)] -= x.loss[h, w.q]
         spent[cols] += initial-B
-    dom = (x.loss[I, result.action[I]] > x.loss[I, ref]).any(axis=1)
-    return dict(dom=int(dom.sum()), comparisons=len(I), within=int((spent <= b).all()),
+    def violations(d):
+        return int((x.loss[I, d.action[I]] > x.loss[I, ref]).any(axis=1).sum())
+    extra = {name: violations(d) for name, d in (refinements or {}).items()}
+    return dict(dom=violations(result), refined_dom=extra, comparisons=len(I), within=int((spent <= b).all()),
                 used=spent.mean(axis=0).tolist())
 
 
@@ -61,16 +63,81 @@ def reversals(grid):
     return result
 
 
+def financial_reversals(grid, draws):
+    """One path per finite (t2,t3), with all tied t1 crossings grouped."""
+    x = grid.x
+    paths = grid.position.reshape(grid.shape)[:-1, :-1, :-1]
+    paths = paths[::-1].reshape(len(paths), -1).T
+    a = grid.actions(paths[:, :, None], np.arange(x.N))
+    losses = x.loss[np.arange(x.N), a, 2]
+    releases = (a > 0).astype(np.int8)
+    totals, coverage = losses.sum(axis=2), releases.sum(axis=2)
+
+    def count(S):
+        risk = totals-losses[:, :, S].sum(axis=2)
+        change = np.diff(risk, axis=1)
+        fixed = np.diff(coverage-releases[:, :, S].sum(axis=2), axis=1) == 0
+        pos, neg = change > 0, change < 0
+        rev = pos.any(axis=1) & neg.any(axis=1)
+        # A newly released item breaks the run even if it incurs no loss.
+        up = np.full(len(paths), -1)
+        down = up.copy()
+        same = np.zeros(len(paths), bool)
+        witness = None
+        for j in range(change.shape[1]):
+            up[~fixed[:, j]] = down[~fixed[:, j]] = -1
+            up[fixed[:, j] & pos[:, j]] = j
+            down[fixed[:, j] & neg[:, j]] = j
+            hit = (up >= 0) & (down >= 0)
+            same |= hit
+            if hit.any():
+                i = int(hit.argmax())
+                if witness is None or i < witness[0]:
+                    witness = (i, *sorted([int(up[i]), int(down[i])]))
+        span = risk.max(axis=1)-risk.min(axis=1)
+        valid = change.shape[1] >= 2
+        stats = dict(positive=int(pos.sum()), negative=int(neg.sum()),
+                     paths=len(paths) if valid else 0,
+                     reversing=float(rev.mean()) if valid else None,
+                     fixed=float(same.mean()) if valid else None,
+                     range_pp=100*float(span[rev].max())/(x.N-len(S)) if rev.any() else None)
+        example = None
+        if witness is not None:
+            i, j, k = witness
+            keep = np.ones(x.N, bool)
+            keep[S] = False
+            steps = []
+            for h in (j, k):
+                crossed = keep & (a[i, h] != a[i, h+1])
+                steps.append(dict(t1=grid.cuts[paths[i, h:h+2], 0].tolist(),
+                                  delta_B=int(change[i, h]), ids=x.ids[crossed].tolist()))
+            example = dict(t2_t3=grid.cuts[paths[i, 0], 1:].tolist(), steps=steps)
+        return stats, example
+
+    full, first = count(np.array([], int))
+    audits, sample = [], None
+    for j, S in enumerate(draws):
+        row, example = count(S)
+        audits.append(row)
+        if example and sample is None:
+            sample = dict(draw=j, **example)
+    avg = {}
+    for key in full:
+        values = [r[key] for r in audits if r[key] is not None]
+        avg[key] = float(np.mean(values)) if values else None
+    avg["draws_with_reversals"] = sum(r["range_pp"] is not None for r in audits)
+    return dict(Full=full, Unaudited=avg, examples=dict(Full=first, Unaudited=sample))
+
+
 def attribution(x, orig, tight, joint, audit):
-    if x.task not in CLASSES:
+    if x.task not in JOINT_TASKS:
         return {}
     groups = {x.task: ~audit}
     if x.task == "AGNews":
         directional = np.isin(x.pred, ["Business", "Sports"])
-        distinct = (x.pred != x.pred[:, :1]).any(axis=1)
-        groups.update({"Biz↔Sport": distinct & directional.all(axis=1) & ~audit,
+        groups.update({"Biz↔Sport": directional.all(axis=1) & ~audit,
                        "Mixed": directional.any(axis=1) & ~directional.all(axis=1) & ~audit,
-                       "World↔Sci": distinct & ~directional.any(axis=1) & ~audit})
+                       "World↔Sci": ~directional.any(axis=1) & ~audit})
     o, t, j = [d.action > 0 for d in (orig, tight, joint)]
     return {group: [int(v.sum()) for v in (mask, mask & ~o, mask & t & ~o,
             mask & j & ~t, mask & j & ~o)] for group, mask in groups.items()}
@@ -129,9 +196,10 @@ def synthetic(kappa):
                  np.full(N, None), np.arange(N))
 
 
-def bootstrap(arrays, reps):
+def bootstrap(arrays, reps, rng=None):
     """Each task contributes N_t × m item means. Reuse weights across m contrasts."""
-    rng = np.random.default_rng(2026)
+    if rng is None:
+        rng = np.random.default_rng(2026)
     draws = np.zeros((reps, arrays[0].shape[1]))
     for a in arrays:
         N = len(a)
@@ -140,11 +208,11 @@ def bootstrap(arrays, reps):
     return draws
 
 
-def significance(arrays, reps):
-    sim = bootstrap(arrays, reps)*100
-    mean = np.mean([a.mean(axis=0) for a in arrays], axis=0)*100
-    p = np.minimum(1., 2*(np.minimum((sim <= 0).sum(axis=0),
-                                     (sim >= 0).sum(axis=0))+1)/(reps+1))
+def significance(deltas, reps):
+    """Rows are paired audits, columns are contrasts in one Holm family."""
+    sim = bootstrap([deltas], reps)*100
+    mean = deltas.mean(axis=0)*100
+    p = (1+(abs(sim-mean) >= abs(mean)-1e-12).sum(axis=0))/(reps+1)
     order = np.argsort(p, kind="stable")
     m = len(order)
     holm = np.zeros(m)
@@ -152,8 +220,7 @@ def significance(arrays, reps):
     rows = []
     for j in range(m):
         lo, hi = np.quantile(sim[:, j], [.025, .975])
-        tail = .025/(m-int(np.flatnonzero(order == j)[0]))
-        adjlo, adjhi = np.quantile(sim[:, j], [tail, 1-tail])
+        se = 100*deltas[:, j].std(ddof=1)/np.sqrt(len(deltas)) if len(deltas) > 1 else None
         rows.append(dict(delta=mean[j], low=lo, high=hi, p=p[j], Holm=holm[j],
-                         step_low=adjlo, step_high=adjhi))
+                         mcse=se))
     return rows

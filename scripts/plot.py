@@ -54,13 +54,13 @@ def ablation(rows):
     changes = [r for r in rows if r["Panel"] == "a"]
     for i, r in enumerate(changes):
         col = colors["CLEAR" if i < 7 else "CLEAR-CB"]
-        a.hlines(i, float(r["step_low"]), float(r["step_high"]), color=col)
+        a.hlines(i, float(r["low"]), float(r["high"]), color=col)
         a.plot(float(r["Δ"]), i, "o", ms=4, color=col)
     a.axvline(0, ls=":", color="0.5")
     a.set_yticks(range(len(changes)), [r["Method"] for r in changes], fontsize=8)
     a.invert_yaxis()
     a.set_title("(a) Ablation")
-    a.set_xlabel("Δ Saved (pp), Holm 95% CI")
+    a.set_xlabel("Δ Saved (pp), paired 95% CI")
     cb = [r for r in rows if r["Panel"] == "b" and r["Method"] == "CLEAR-CB"]
     b.plot([int(r["b_A"]) for r in cb], [float(r["Trip"]) for r in cb],
            "o-", color=colors["CLEAR-CB"])

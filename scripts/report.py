@@ -7,10 +7,10 @@ from pathlib import Path
 import numpy as np
 from src.baselines import OURS, METHODS, power
 from tools.cache import save, load
-from src.scoring import TASKS
+from src.scoring import FIN, TASKS
 from src.core import budget
 from diagnostics import bootstrap, significance
-from suites import ABL, BACKBONE, CORE, FOUR, CAP_GRID, HYP, ORDER
+from suites import ABL, BACKBONE, CONTROLS, CORE, FOUR, CAP_GRID, HYP, ORDER
 
 TASK = list(TASKS)
 DISPLAY = ["FinQA", "FinB.", "Hotp.", "SST-2", "AG N."]
@@ -69,11 +69,14 @@ class Report:
             for key, entry in run.items():
                 if not isinstance(entry, dict) or "methods" not in entry:
                     continue
+                for record in entry["methods"].values():
+                    record["task"] = name[1]
                 meta = entry["meta"]
                 revisions = sum(m["changed"] for m in entry["methods"].values())
                 gain = sum(v[3] for k, v in meta.get("attr", {}).items()
                            if k in ("SST-2", "World↔Sci", "Biz↔Sport"))
-                if meta.get("dom") or revisions or gain or run.get("mono", {}).get("Rev.2"):
+                if (meta.get("dom") or any(meta.get("refined_dom", {}).values()) or
+                        meta.get("within") == 0 or revisions or gain or run.get("mono", {}).get("Rev.2")):
                     raise ValueError(f"Protocol violation in {name}/{key}, inspect the raw run")
         self.tables = defaultdict(list)
         self.fig = defaultdict(list)
@@ -91,16 +94,29 @@ class Report:
     def comparisons(self, label, family):
         if not family:
             return
-        items = [np.column_stack([np.subtract(a[i]["items"], b[i]["items"]) for _, a, b in family])
-                 for i in range(5)]
-        for (title, a, b), v in zip(family, significance(items, self.reps)):
-            sd = np.array([np.array(x["series"])[:, 0]-np.array(y["series"])[:, 0]
-                           for x, y in zip(a, b)])
-            row = dict(Method=title, Δ=round(v["delta"], 2),
-                       CI=f"[{v['low']:.2f}, {v['high']:.2f}]",
+        # Each column is a contrast. Keep the same audit index across tasks.
+        deltas = np.column_stack([np.mean([np.array(x["series"])[:, 0]-np.array(y["series"])[:, 0]
+                                for x, y in zip(a, b, strict=True)], axis=0) for _, a, b in family])
+        item_ci = {}
+        rng = np.random.default_rng(2026)
+        for task in TASK:
+            pairs = [(j, x, y) for j, (_, a, b) in enumerate(family)
+                     for x, y in zip(a, b) if x["task"] == task]
+            if not pairs:
+                continue
+            values = np.column_stack([np.subtract(x["items"], y["items"]) for _, x, y in pairs])
+            samples = bootstrap([values], self.reps, rng)
+            for col, (j, _, _) in enumerate(pairs):
+                item_ci.setdefault(j, []).append(samples[:, col])
+        for j, ((title, a, b), v) in enumerate(zip(family, significance(deltas, self.reps))):
+            lo, hi = np.quantile(np.mean(item_ci[j], axis=0)*100, [.025, .975])
+            row = dict(Method=title, Δ=round(v["delta"], 2), low=v["low"], high=v["high"],
+                       CI=f"[{v['low']:.2f}, {v['high']:.2f}]", ItemCI=f"[{lo:.2f}, {hi:.2f}]",
                        p=round(v["p"], 6), Holm=round(v["Holm"], 6),
-                       SD_pp=round(float(sd.mean(axis=0).std(ddof=0)*100), 2),
-                       step_low=round(v["step_low"], 2), step_high=round(v["step_high"], 2))
+                       MCSE_pp=round(v["mcse"], 4) if v["mcse"] is not None else "—")
+            if label == "finance-controls":
+                row.update({"Task": a[0]["task"], "Control": title.split(" ", 1)[1],
+                            "Saved": pct(b[0]["saved"]), "E/A/B": risk(b[0]["risk"])})
             self.tables[label].append(row)
             if label == "app_signif_abl":
                 self.fig["abl_cb"].append(dict(Panel="a", **row))
@@ -110,10 +126,11 @@ class Report:
         group = self.group("main") or self.group("baseline")
         if not group:
             return
-        methods = [m for m in (*METHODS, "CLEAR-Phased") if m in group[0]["C"]["methods"]]
+        methods = [m for m in METHODS if m in group[0]["C"]["methods"]]
         data = {m: self.get(group, "C", m) for m in methods}
-        boot = bootstrap([np.column_stack([data[m][i]["items"] for m in methods])
-                          for i in range(5)], self.reps)
+        paired = np.column_stack([np.mean([np.array(r["series"])[:, 0] for r in data[m]],
+                                           axis=0) for m in methods])
+        boot = bootstrap([paired], self.reps)
         for j, (m, rows) in enumerate(data.items()):
             a = aggregate(rows)
             primary = dict(a)
@@ -121,7 +138,8 @@ class Report:
             high = self.get(group, "20", m)
             primary["Saved20"] = pct(mean(high, "saved"))
             primary["Over20"] = pct(mean(high, "exceed"))
-            T["main_exp"].append(dict(Method=m, **columns(rows), **primary))
+            if not m.startswith("Stage "):
+                T["main_exp"].append(dict(Method=m, **columns(rows), **primary))
             lo, hi = 100*np.quantile(boot[:, j], [.025, .975])
             for panel, keys in (("QA", DISPLAY[:3]), ("Cls", DISPLAY[3:])):
                 T["all"].append({"Panel": panel, "Method": m, **{k: columns(rows)[k] for k in keys},
@@ -255,6 +273,7 @@ class Report:
                 "Effective": risk(b/(n+1)), "Cl.": risk(S["spent"]/b), "Cb.": risk(cb["spent"]/b)})
             T["app_loo_check"].append({"Task": task, "LOO": N-n, "Total": S["total"],
                 "Dom.": S["dom"], "P1 rev.": base["changed"], "Bud.": S["within"],
+                "Tight Dom.": S["refined_dom"].get("Tight", "—"), "Joint Dom.": S["refined_dom"]["CLEAR+Joint"],
                 "Rev.1": row["mono"]["Rev.1"], "Rev.middle": row["mono"]["Rev.middle"], "Rev.2": row["mono"]["Rev.2"]})
             count, chg, revoked = S["changes"]
             changes.append([p, base["rev"], chg/max(count, 1), revoked/max(count, 1)])
@@ -294,10 +313,52 @@ class Report:
             T["app_eonly_oracle"].append({"Panel": "b", "Method": m,
                 "Saved (% Oracle)": pct(np.mean([r["saved"]/v for r, v in zip(rows, oracle)]))
                     if min(oracle)>0 else "—", "E/A/B": risk(mean(rows, "risk"))})
-        for task, data in [("SST-2", group[3:4]), ("AGNews", group[4:]), ("Mean (5)", group)]:
+        for task, data in [(TASK[i], [group[i]]) for i in (0, 1, 3, 4)]+[("Mean (5)", group)]:
             a, b = (mean(self.get(data, "C", m), "saved") for m in ("CLEAR", "CLEAR+Joint"))
             T["idea_exp"].append({"Panel": "b", "Task": task, "Base": pct(a),
                                   "+Joint": pct(b), "Δ": round((b-a)*100, 2)})
+
+    def finance(self):
+        group = self.group("finance", tasks=FIN)
+        family = []
+        for task in FIN:
+            run = self.runs.get(("finance", task, "Primary"))
+            if not run:
+                continue
+            orig = run["original"]["methods"]
+            for m in CONTROLS:
+                family.append((task+" "+m, [orig["CLEAR"]], [orig[m]]))
+            if task == "FinanceBench":
+                for m in ("CLEAR", *CONTROLS):
+                    for setting in ("original", "normalized"):
+                        r = run.get(setting, {}).get("methods", {}).get(m)
+                        self.tables["format"].append({"Rule": m, "Reference": setting,
+                            "Saved": pct(r["saved"]) if r else TBD, "E/A/B": risk(r["risk"]) if r else TBD,
+                            "Rel. err.": (pct(r["rho"][0]) if r["rho"] else "—") if r else TBD})
+            for label, key in (("original", "paths"), ("extended", "extended_paths")):
+                if key not in run:
+                    continue
+                for subset in ("Full", "Unaudited"):
+                    v = run[key][subset]
+                    self.tables["finance-reversals"].append({"Task": task, "Mask": label, "Set": subset,
+                        "Paths": v["paths"], "+": v["positive"], "-": v["negative"],
+                        "Rev. B": pct(v["reversing"]) if v["paths"] else "—",
+                        "Fixed": pct(v["fixed"]) if v["paths"] else "—",
+                        "Range_pp": v["range_pp"] if v["range_pp"] is not None else "—",
+                        "Draws with reversal": v.get("draws_with_reversals", ""),
+                        "Example": json.dumps(run[key]["examples"][subset], ensure_ascii=False)})
+        if not group:
+            return
+        self.comparisons("finance-controls", family)
+        for key, method, label in [
+                ("no_credit", "CLEAR-Phased", "None"),
+                *((f"credit={v}", m, name) for v in (1., 1.7)
+                  for m, name in [("CLEAR-CB", "Phase A"), ("CLEAR-Q", "Both phases")]),
+                ("allocation", "CompCRC", "Equal floors"),
+                ("allocation", "Remainder to late", "Remainder to late")]:
+            rows = self.get(group, key, method)
+            self.tables["matched-ablation"].append({"Check": label, "Credit": key.split("=")[1] if "=" in key else "—",
+                                                    **columns(rows), "E/A/B": risk(mean(rows, "risk"))})
 
     def sweeps(self):
         T = self.tables
@@ -416,9 +477,9 @@ class Report:
                         BudgetOK=meta["within"], Revisions=clear["changed"],
                         Slack_pp=risk(np.array(meta["b"])/(meta["n"]+1)-clear["risk"])))
                 cis = {}
-                if "items" in next(iter(methods.values())):
-                    items = np.column_stack([r["items"] for r in methods.values()])
-                    ci = 100*np.quantile(bootstrap([items], self.reps), [.025, .975], axis=0)
+                if "series" in next(iter(methods.values())):
+                    series = np.column_stack([np.array(r["series"])[:, 0] for r in methods.values()])
+                    ci = 100*np.quantile(bootstrap([series], self.reps), [.025, .975], axis=0)
                     cis = dict(zip(methods, ci.T))
                 for m, r in methods.items():
                     limits = cis.get(m)
@@ -434,6 +495,7 @@ class Report:
         self.main()
         self.variants()
         self.diagnostics()
+        self.finance()
         self.sweeps()
         if human:
             self.tables["app_human"] = json.loads(human.read_text(encoding="utf-8"))

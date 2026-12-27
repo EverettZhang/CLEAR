@@ -5,12 +5,14 @@ import math
 import re
 import string
 from decimal import Decimal
+from fractions import Fraction
 
 TASKS = {"FinQA": (1147, 114), "FinanceBench": (150, 38), "HotpotQA": (1000, 100),
          "SST-2": (872, 87), "AGNews": (1000, 100)}
 FIN = ("FinQA", "FinanceBench")
 CLASSES = {"SST-2": ("negative", "positive"),
            "AGNews": ("World", "Sports", "Business", "Sci/Tech")}
+JOINT_TASKS = (*FIN, *CLASSES)
 CODES = {task: dict(zip("ABCD", names)) for task, names in CLASSES.items()}
 MASKS = {
     "Finance": (None, r"\b(?:percent|growth|ratio|margin|yield|return|share)\b|%"),
@@ -50,10 +52,35 @@ def number(value):
     return Decimal((sign ^ neg, digits, exp - 2 * pct))
 
 
+ABS_TOL, REL_TOL = Fraction(1, 100), Fraction(15, 1000)
+
+
 def ok(x, y):
     p, ref = number(x), number(y)
-    return (p is not None and ref is not None and
-            abs(p - ref) <= max(Decimal(".01"), Decimal(".015") * abs(ref)))
+    if p is None or ref is None:
+        return False
+    p, ref = Fraction(p), Fraction(ref)
+    return abs(p - ref) <= max(ABS_TOL, REL_TOL * abs(ref))
+
+
+def financial_patterns(predictions):
+    """All joint error vectors for one unknown scalar, including touching intervals."""
+    intervals = []
+    for pred in predictions:
+        v = number(pred)
+        if v is None:
+            intervals.append(None)
+            continue
+        v = Fraction(v)
+        a, b = v/(1+REL_TOL), v/(1-REL_TOL)
+        intervals.append((min(a, b, v-ABS_TOL), max(a, b, v+ABS_TOL)))
+    ends = sorted({t for pair in intervals if pair for t in pair})
+    points = ends + [(a+b)/2 for a, b in zip(ends, ends[1:])]
+    # Both exterior regions and an unparseable reference give all errors.
+    errors = {(1,)*len(predictions)}
+    for y in points:
+        errors.add(tuple(int(pair is None or not pair[0] <= y <= pair[1]) for pair in intervals))
+    return sorted(errors)
 
 
 def span(x):

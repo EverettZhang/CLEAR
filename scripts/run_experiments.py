@@ -4,7 +4,7 @@ from concurrent.futures import ProcessPoolExecutor
 import json
 from pathlib import Path
 import _env
-from src.scoring import TASKS
+from src.scoring import FIN, TASKS
 from tools.cache import PAIRS, path_for, save
 from suites import SUITES, run
 
@@ -34,6 +34,7 @@ def jobs(cfg):
             continue
         for task in cfg.tasks:
             if ((suite == "compute" and task != "AGNews") or
+                    (suite == "finance" and task not in FIN) or
                     (suite == "transfer" and task != "FinQA") or
                     (suite == "batch" and task not in ("FinQA", "AGNews"))):
                 continue
@@ -68,6 +69,7 @@ def main():
     ap.add_argument("--draws", type=int, default=200)
     ap.add_argument("--boot-crc", type=int, default=200)
     ap.add_argument("--workers", type=int, default=1)
+    ap.add_argument("--numeric-gold", type=Path, help="Reference-only FinanceBench scalar overrides for finance")
     for name in ("l0", "external", "p1", "p2"):
         ap.add_argument("--"+name, type=Path)
     args = ap.parse_args()

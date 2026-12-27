@@ -6,7 +6,7 @@ from pathlib import Path
 import _env
 import numpy as np
 from src.core import membership, route
-from src.scoring import CLASSES, TASKS, extract, l1_record
+from src.scoring import CLASSES, JOINT_TASKS, TASKS, extract, l1_record
 from tools.cache import PAIRS, append, assemble, batch, dumps, index, path_for, read, resume, save, write
 from tools.prompts import prompt
 
@@ -198,8 +198,8 @@ def main():
     if args.route:
         if len(args.tasks) != 1 or args.role not in ("terra", "swap") or args.limit:
             p.error("--route needs one task, terra or swap, and no --limit")
-        if args.route in ("Tight", "CLEAR+Joint") and args.tasks[0] not in CLASSES:
-            p.error("Joint and Tight need SST-2 or AGNews")
+        if args.route in ("Tight", "CLEAR+Joint") and args.tasks[0] not in JOINT_TASKS:
+            p.error("Joint and Tight need financial QA or classification")
     model = None
     for task in args.tasks:
         rows = read(args.root/"data/l0_datasets"/f"{task}.jsonl")[:args.limit]
