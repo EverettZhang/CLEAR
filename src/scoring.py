@@ -61,6 +61,10 @@ DIR_SUFFIX_RE = re.compile(
     r"\s+(?:increase|decrease|change|gain|loss|decline|growth|drop|rise|reduction)$",
     re.I,
 )
+DIR_NEG_SUFFIX_RE = re.compile(
+    r"\s+(?:decrease|loss|decline|drop|reduction)$",
+    re.I,
+)
 
 
 def yesno(value):
@@ -80,7 +84,9 @@ def yesno_pred(value):
 def number(value):
     """Convert an unambiguous scalar to an exact decimal, including explicit percent."""
     s = str(value).strip().replace("−", "-")
-    s = PAR_GLOSS_RE.sub("", s).strip()
+    s_no_gloss = PAR_GLOSS_RE.sub("", s).strip()
+    if s_no_gloss:
+        s = s_no_gloss
     neg = s.startswith("(") and s.endswith(")")
     if neg:
         s = s[1:-1].strip()
@@ -91,9 +97,20 @@ def number(value):
     else:
         s = LEAD_VERB_RE.sub("", s).strip()
     s = CURR_PREFIX_RE.sub(r"\1", s)
-    s_dir = DIR_SUFFIX_RE.sub("", s).strip()
-    if s_dir.endswith("%") or re.search(r"\s+percent(?:age)?(?:\s+points?)?$", s_dir, re.I):
-        s = s_dir
+    if DIR_NEG_SUFFIX_RE.search(s):
+        s_no_neg = DIR_NEG_SUFFIX_RE.sub("", s).strip()
+        inner = s_no_neg
+        wrapped = inner.startswith("(") and inner.endswith(")")
+        if wrapped:
+            inner = inner[1:-1].strip()
+        inner = CURR_PREFIX_RE.sub(r"\1", inner)
+        if not (neg or inner.startswith("-")):
+            neg = True
+        s = inner if wrapped else s_no_neg
+    else:
+        s_dir = DIR_SUFFIX_RE.sub("", s).strip()
+        if s_dir.endswith("%") or re.search(r"\s+percent(?:age)?(?:\s+points?)?$", s_dir, re.I):
+            s = s_dir
     pct = s.endswith("%")
     if pct:
         s = s[:-1].strip()
