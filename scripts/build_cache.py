@@ -6,9 +6,11 @@ from pathlib import Path
 import _env
 import numpy as np
 from src.core import membership, route
-from src.scoring import CLASSES, JOINT_TASKS, SAMPLES, TASKS, extract, l1_record
+from src.recovery import METHODS
+from src.scoring import CLASSES, FIN, JOINT_TASKS, SAMPLES, TASKS, extract, l1_record
 from tools.cache import PAIRS, append, assemble, batch, dumps, index, l1_path, path_for, read, resume, save, write
 from tools.prompts import prompt
+from tools.cache import check_losses, from_parts, safety_refusals
 
 MODELS = {"qwen": "Qwen/Qwen3.5-4B", "qwen27": "Qwen/Qwen3.5-27B",
           "terra": "gpt-6.1-terra", "swap": "deepseek-v4.1-flash"}
@@ -16,6 +18,21 @@ MODELS = {"qwen": "Qwen/Qwen3.5-4B", "qwen27": "Qwen/Qwen3.5-27B",
 
 def cache_path(args, task, role):
     return l1_path(args.root, task, role, getattr(args, role), args.prompt)
+
+
+def scored_stage(args, task, role, rows, *, partial=False):
+    path = cache_path(args, task, role)
+    failures = path.with_suffix(".failures.jsonl")
+    refused = safety_refusals(task, read(failures)) if failures.exists() else set()
+    if path.exists() and not partial:
+        old = read(path)
+        have = index(old)
+        validate_cache_alignment(old, [r for r in rows if r["id"] in have or r["id"] not in refused], path)
+    journal = path.with_suffix(".parts.jsonl")
+    data = from_parts(task, role, rows, read(journal), refused)
+    validate_cache_alignment(list(data.values()), rows, journal)
+    validate_complete_records(task, data, path)
+    return data
 
 
 def engine(args):
@@ -100,7 +117,7 @@ def infer(args, task, rows, model=None, wanted=None):
             for i in group:
                 uid = rows[i]["id"]
                 main, *samples = [parts.pop((uid, k)) for k in range(count)]
-                record = l1_record(task, rows[i], stage, main, samples)
+                record = l1_record(task, rows[i], stage, main, samples, allow_malformed=True)
                 record["serial"] = serial
                 append(output, record)
                 done[uid] = record
@@ -111,23 +128,33 @@ def infer(args, task, rows, model=None, wanted=None):
 def lazy(args, task, rows):
     S = np.random.default_rng(2026).permutation(len(rows))[:TASKS[task][1]]
     audit = membership(len(rows), S)
-    early = index(read(cache_path(args, task, "qwen")))
+    early = scored_stage(args, task, "qwen", rows)
     stages = [early]
     grid = args.route not in ("CLEAR-Phased", "CLEAR-CB", "CLEAR-Q")
     if grid and not args.drop_middle:
-        stages.append(index(read(cache_path(args, task, "qwen27"))))
+        stages.append(scored_stage(args, task, "qwen27", rows))
 
-    def decide(late):
+    def decide(visible):
         # Unvisited rows need placeholders only until the route requests them.
+        subset = [rows[i] for i in np.flatnonzero(visible)]
+        late = scored_stage(args, task, args.role, subset, partial=True) if subset else {}
         x = batch(task, assemble(task, rows, *stages, early | late))
+        x.gold[~audit] = None
+        x.loss[~audit, :, 0] = x.loss[~audit, :, 2] = 0
+        if task not in FIN:
+            x.loss[~audit, :, 1] = 0
         return x, route(x, S, args.route)
 
     # Grid search needs audited answers first. Phased methods start with early scores.
-    model, observed = infer(args, task, rows, wanted=audit) if grid else (None, {})
-    _, plan = decide(observed)
-    _, observed = infer(args, task, rows, model, plan.called)
-    x, d = decide(observed)
-    if any(rows[i]["id"] not in observed for i in np.flatnonzero(d.called)):
+    failures = cache_path(args, task, args.role).with_suffix(".failures.jsonl")
+    refused = safety_refusals(task, read(failures)) if failures.exists() else set()
+    available = np.array([v["id"] not in refused for v in rows])
+    first = audit if grid else np.zeros_like(audit)
+    model, _ = infer(args, task, rows, wanted=first & available)
+    _, plan = decide(first)
+    infer(args, task, rows, model, plan.called & available)
+    x, d = decide(plan.called)
+    if (d.called & ~plan.called).any():
         raise RuntimeError("Missing a requested late answer")
 
     depth = 2 if args.drop_middle else 3
@@ -140,7 +167,7 @@ def lazy(args, task, rows):
 
 def freeze(args):
     folder = args.out or args.root/"data/cascades"
-    meta_path = folder/"pricing_and_meta.json"
+    meta_path = folder/("pricing_and_meta.json" if args.prompt == "P0" else f"meta_{args.prompt}.json")
     meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {
         "sampling": {}, "models": {}}
     if args.prices:
@@ -150,20 +177,17 @@ def freeze(args):
         rows = read(args.root/"data/l0_datasets"/f"{task}.jsonl")
         stages = {}
         for role in roles:
-            path = cache_path(args, task, role)
-            data = validate_cache_alignment(read(path), rows, path)
-            if len(data) != len(rows):
-                raise ValueError(f"{path}: {len(data)}/{len(rows)} rows. Resume {role} first.")
-            validate_complete_records(task, data, path)
+            data = scored_stage(args, task, role, rows)
             stages[role] = data
-            if args.prompt == "P0":
-                key = task+"/"+role
-                meta["models"][key] = getattr(args, role)
-                meta["sampling"][key] = [[data[r["id"]][k] for k in
-                    ("sampling_in", "sampling_out")] for r in rows]
+            key = task+"/"+role
+            meta["models"][key] = getattr(args, role)
+            meta["sampling"][key] = [[data[r["id"]][k] for k in
+                ("sampling_in", "sampling_out")] for r in rows]
         for pair in args.pairs:
             path = path_for(folder, task, pair, args.prompt)
-            write(path, assemble(task, rows, *(stages[role] for role in PAIRS[pair])))
+            data = assemble(task, rows, *(stages[role] for role in PAIRS[pair]))
+            check_losses(task, data)
+            write(path, data)
             print(path, len(rows))
     save(meta_path, dumps(meta))
 
@@ -179,7 +203,7 @@ def main():
     p.add_argument("--backend", choices=["api", "vllm"])
     p.add_argument("--batch-size", type=int, default=16)
     p.add_argument("--limit", type=int, help="First K examples per task for inference")
-    p.add_argument("--route", choices=["CLEAR", "CLEAR-1", "CLEAR+Joint", "Tight",
+    p.add_argument("--route", choices=[*METHODS, "CLEAR", "CLEAR-1", "CLEAR+Joint", "Tight",
                                        "CLEAR-Phased", "CLEAR-CB", "CLEAR-Q"],
                    help="Run a single lazy audit after caching qwen")
     p.add_argument("--drop-middle", action="store_true", help="Two-stage lazy ablation")
@@ -198,6 +222,8 @@ def main():
     if not args.backend:
         args.backend = "vllm" if args.role in ("qwen", "qwen27") else "api"
     if args.route:
+        if args.drop_middle and args.route in METHODS and args.route != "Late scan lazy":
+            p.error(f"{args.route} needs both local stages")
         if len(args.tasks) != 1 or args.role not in ("terra", "swap") or args.limit:
             p.error("--route needs one task, terra or swap, and no --limit")
         if args.route in ("Tight", "CLEAR+Joint") and args.tasks[0] not in JOINT_TASKS:

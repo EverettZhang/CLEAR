@@ -26,7 +26,7 @@ ROOT = Path.cwd()
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.scoring import FIN
+from src.scoring import FIN, masks
 
 FIELDS = ("E1", "E2", "A1", "A2", "B1", "B2", "e")
 FIN_TAGS = tuple(
@@ -105,16 +105,18 @@ def judge_row(client, model_spec, row, retries=4):
     model, effort = split_model_effort(model_spec)
     task = row["task"]
     req_keys = FIELDS + (FIN_TAGS if task in FIN else ())
-    ctx = row["context"][:12000]
+    ctx = row["context"]
+    ma, mb = masks(task, row["question"], ctx)
     user = (
         f"Task: {task}\n"
         f"Mask/specialist rule: {MASK_RULES[task]}\n"
+        f"Use these exact input masks: g_A={ma}, g_B={mb}. Do not infer them again.\n"
         f"Required JSON keys: {list(req_keys)}\n\n"
         f"Question:\n{row['question']}\n\n"
-        f"Context (truncated if >12k chars):\n{ctx}\n\n"
+        f"Context:\n{ctx}\n\n"
         f"Reference answer:\n{row['reference']}\n\n"
-        f"output_1:\n{row['output_1'][:3000]}\n\n"
-        f"output_2:\n{row['output_2'][:3000]}"
+        f"output_1:\n{row['output_1']}\n\n"
+        f"output_2:\n{row['output_2']}"
     )
     role_sys = "developer" if model.startswith("gpt-6") else "system"
     kw = dict(
@@ -240,7 +242,8 @@ def main():
                 # 3-judge majority vote
                 adj[k] = 1 if (la[k] + lb[k] + lc[k]) >= 2 else 0
             else:
-                adj[k] = la[k]
+                # No majority for an auxiliary tag without a third judgment.
+                adj[k] = la[k] if k in FIELDS else ""
         out_adj.append(adj)
 
     for r in rows_b:

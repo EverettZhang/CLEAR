@@ -52,6 +52,9 @@ def jobs(cfg):
                         print("Skipping transfer: needs FinQA and FinanceBench")
                         continue
                 if not exists:
+                    if suite == "prompt" and pair == "P2" and task == "FinanceBench":
+                        print("P2 excludes FinanceBench (no independent demonstration pool)")
+                        continue
                     if pair == "Primary" or "all" not in cfg.suites:
                         raise FileNotFoundError(f"{task}/{pair} missing")
                     print("TBD", suite, task, pair, flush=True)
@@ -69,6 +72,7 @@ def main():
     ap.add_argument("--draws", type=int, default=200)
     ap.add_argument("--boot-crc", type=int, default=200)
     ap.add_argument("--workers", type=int, default=1)
+    ap.add_argument("--resume", action="store_true", help="Reuse checkpoints for unchanged inputs only")
     ap.add_argument("--numeric-gold", type=Path, help="Reference-only FinanceBench scalar overrides for finance")
     for name in ("l0", "external", "p1", "p2"):
         ap.add_argument("--"+name, type=Path)
@@ -78,7 +82,15 @@ def main():
     if not args.l0 and (args.data_dir.parent/"l0_datasets").is_dir():
         args.l0 = args.data_dir.parent/"l0_datasets"
     tasks = list(jobs(args))
-    save(args.out/"settings.json", json.dumps(vars(args), default=encode, indent=2))
+    settings = args.out/"settings.json"
+    if (args.out/"checkpoints").exists():
+        if not args.resume:
+            ap.error("Use a new --out for new data/rules, or --resume for the same experiment")
+        old = json.loads(settings.read_text(encoding="utf-8"))
+        for key in ("data_dir", "numeric_gold", "boot_crc", "l0", "external", "p1", "p2"):
+            if old.get(key) != json.loads(json.dumps(vars(args)[key], default=encode)):
+                ap.error(f"Changed {key}: use a new --out")
+    save(settings, json.dumps(vars(args), default=encode, indent=2))
     if args.workers == 1:
         for task in tasks:
             execute(task)

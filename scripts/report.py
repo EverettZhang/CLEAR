@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import numpy as np
 from src.baselines import OURS, METHODS, power
+from src.recovery import PAPER
 from tools.cache import save, load
 from src.scoring import FIN, TASKS
 from src.core import budget
@@ -126,7 +127,7 @@ class Report:
         group = self.group("main") or self.group("baseline")
         if not group:
             return
-        methods = [m for m in METHODS if m in group[0]["C"]["methods"]]
+        methods = [m for m in (*PAPER, *METHODS) if m in group[0]["C"]["methods"]]
         data = {m: self.get(group, "C", m) for m in methods}
         paired = np.column_stack([np.mean([np.array(r["series"])[:, 0] for r in data[m]],
                                            axis=0) for m in methods])
@@ -144,7 +145,7 @@ class Report:
             for panel, keys in (("QA", DISPLAY[:3]), ("Cls", DISPLAY[3:])):
                 T["all"].append({"Panel": panel, "Method": m, **{k: columns(rows)[k] for k in keys},
                                  "Mean": a["Saved"], "95% CI": f"[{lo:.2f}, {hi:.2f}]", "Ov.": a["Ov."]})
-            if m in (*FOUR, "FrugalGPT", "AutoMix"):
+            if m in (*PAPER, *FOUR, "FrugalGPT", "AutoMix"):
                 raw = [np.array(r["series"]) for r in rows]
                 for task, series in zip(TASK+["Pooled"], raw+[np.vstack(raw)]):
                     excess = np.maximum(0., series[:, 1:4]-np.array(CAP_GRID[0]))
@@ -154,7 +155,7 @@ class Report:
                             {"Task": task, "Method": m, "Dim": dim, "Saved": pct(series[:, 0].mean()),
                              "P(ex.)": pct((excess.max(axis=1) > 1e-12).mean()),
                              "Q95": round(p95, 2), "Q99": round(p99, 2)})
-            if m in CORE:
+            if m in (*PAPER, *CORE):
                 err = []
                 for t, r in zip(TASK, rows):
                     N, n = TASKS[t]
@@ -171,7 +172,11 @@ class Report:
             T["app_prompt"].append(dict(Prompt="P0", **aggregate(data["CLEAR"])))
             for variant in ["P1", "P2"]:
                 group = self.group("prompt", variant)
-                T["app_prompt"].append(dict(Prompt=variant, **(aggregate(self.get(group, "C", "CLEAR"))
+                label = variant
+                if not group and variant == "P2":
+                    group = self.group("prompt", variant, [t for t in TASK if t != "FinanceBench"])
+                    label = "P2 (4 tasks)"
+                T["app_prompt"].append(dict(Prompt=label, **(aggregate(self.get(group, "C", "CLEAR"))
                     if group else {k: TBD for k in aggregate(data["CLEAR"])})))
 
     def cost(self, data):
@@ -179,15 +184,17 @@ class Report:
         meta = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         batches = [load(self.data, t) for t in TASK]
         rates = meta.get("prices_per_million", {}).get("terra")
-        for m in ("Stage 1 only", "Stage 2 only", "Stage 3 only", "Late scan", "CLEAR", "CLEAR-CB"):
+        for m in ("Stage 1 only", "Stage 2 only", "Stage 3 only", "Late scan", "CLEAR", "CLEAR-CB", *PAPER):
+            if m not in data:
+                continue
             rows = data[m]
             total, remote, sampling = [], [], []
             for t, r, x in zip(TASK, rows, batches):
                 calls = np.array(r["calls"])
                 key = t+"/terra"
                 main = calls[:, None]*x.tok[:, -1]
-                early = x.tok[:, 0] if m in ("Stage 1 only", "CLEAR", "CLEAR-CB") else 0
-                middle = x.tok[:, 1] if m in ("Stage 2 only", "CLEAR") else 0
+                early = x.tok[:, 0] if m in (*PAPER, "Stage 1 only", "CLEAR", "CLEAR-CB") else 0
+                middle = x.tok[:, 1] if m in (*PAPER, "Stage 2 only", "CLEAR") else 0
                 total.append((main+early+middle).mean(axis=0))
                 remote.append(main.mean(axis=0))
                 if key in meta.get("sampling", {}):

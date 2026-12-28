@@ -377,12 +377,17 @@ def phased(x, S, mode="CB", b=None, *, floor=.8, rho=.7, alpha=.15, credit=None,
                  b=b, credit=credit, alpha=alpha)
 
 
-def route(x, S, method="CLEAR", u=CAPS):
-    """One audit. Action 0 = review, 1..M = model route. S is zero-based."""
+def route(x, S, method=None, u=CAPS):
+    """One audit. Default to Rank-Balance for three stages and CLEAR otherwise."""
     b = budget(len(S), u)
-    if method in ("CLEAR-Recover", "CLEAR-Rank", "Late scan lazy"):
-        from .recovery import Router
+    from .clear_plus import METHODS as CLEAR_PLUS_METHODS, ClearPlusRouter
+    from .recovery import METHODS, Router
+    if method is None:
+        method = "Rank-Balance" if x.M == 3 else "CLEAR"
+    if method in METHODS:
         return Router(x, method).run(S, b)
+    if method in CLEAR_PLUS_METHODS:
+        return ClearPlusRouter(x, method).run(S, b)
     if method in ("CLEAR-Phased", "CLEAR-CB", "CLEAR-Q"):
         return phased(x, S, method.split("-")[1], b=b)
     w = Window(Grid(x), S, b)

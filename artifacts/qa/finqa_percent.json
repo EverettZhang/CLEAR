@@ -1,0 +1,135 @@
+[
+  {
+    "id": "PNC/2012/page_65.pdf-1",
+    "qa": {
+      "answer": "16.93%",
+      "exe_ans": 16.93811
+    }
+  },
+  {
+    "id": "DRE/2002/page_15.pdf-2",
+    "qa": {
+      "answer": "-26.1%",
+      "exe_ans": -26.06635
+    }
+  },
+  {
+    "id": "PNC/2012/page_247.pdf-3",
+    "qa": {
+      "answer": "2.5%",
+      "exe_ans": 2.5
+    }
+  },
+  {
+    "id": "DG/2010/page_136.pdf-1",
+    "qa": {
+      "answer": "33.3%",
+      "exe_ans": 33.33333
+    }
+  },
+  {
+    "id": "DVN/2012/page_77.pdf-2",
+    "qa": {
+      "answer": "57.65%",
+      "exe_ans": 57.65604
+    }
+  },
+  {
+    "id": "ADBE/2008/page_74.pdf-1",
+    "qa": {
+      "answer": "25%",
+      "exe_ans": 25.0
+    }
+  },
+  {
+    "id": "DVN/2012/page_77.pdf-1",
+    "qa": {
+      "answer": "150%",
+      "exe_ans": 150.0
+    }
+  },
+  {
+    "id": "DVN/2018/page_35.pdf-2",
+    "qa": {
+      "answer": "940%",
+      "exe_ans": 940.0
+    }
+  },
+  {
+    "id": "HII/2015/page_88.pdf-1",
+    "qa": {
+      "answer": "2.5%",
+      "exe_ans": 2.5
+    }
+  },
+  {
+    "id": "DG/2010/page_136.pdf-2",
+    "qa": {
+      "answer": "10%",
+      "exe_ans": 10.0
+    }
+  },
+  {
+    "id": "DG/2009/page_77.pdf-1",
+    "qa": {
+      "answer": "5%",
+      "exe_ans": 5.0
+    }
+  },
+  {
+    "id": "DRE/2002/page_15.pdf-1",
+    "qa": {
+      "answer": "-44.6%",
+      "exe_ans": -44.57174
+    }
+  },
+  {
+    "id": "RCL/2012/page_75.pdf-3",
+    "qa": {
+      "answer": "15.53%",
+      "exe_ans": 15.52764
+    }
+  },
+  {
+    "id": "ILMN/2003/page_58.pdf-3",
+    "qa": {
+      "answer": "-30.76%",
+      "exe_ans": -30.76
+    }
+  },
+  {
+    "id": "DVN/2018/page_35.pdf-3",
+    "qa": {
+      "answer": "940%",
+      "exe_ans": 940.0
+    }
+  },
+  {
+    "id": "IPG/2008/page_72.pdf-3",
+    "qa": {
+      "answer": "10.4%",
+      "exe_ans": 10.38576
+    }
+  },
+  {
+    "id": "ADBE/2008/page_74.pdf-4",
+    "qa": {
+      "answer": "20%",
+      "exe_ans": 20.0
+    }
+  },
+  {
+    "id": "DVN/2014/page_87.pdf-1",
+    "qa": {
+      "answer": "446%",
+      "exe_ans": 446.66667
+    }
+  },
+  {
+    "id": "MSI/2012/page_87.pdf-1",
+    "qa": {
+      "answer": "31.5%",
+      "exe_ans": 31.5
+    }
+  }
+]

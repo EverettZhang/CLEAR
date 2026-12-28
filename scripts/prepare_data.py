@@ -7,7 +7,7 @@ from pathlib import Path
 import _env
 import numpy as np
 from tools.cache import dumps, read, save, write
-from src.scoring import CLASSES, CODES, FIN, TASKS, masks, number
+from src.scoring import CLASSES, CODES, FIN, TASKS, masks, number, yesno
 
 
 def download(url, path):
@@ -138,7 +138,7 @@ def main():
         if args.examples and (args.examples/f"{task}.jsonl").exists():
             examples = read(args.examples/f"{task}.jsonl")
         ids = {r["id"] for r in rows}
-        if len(ids) != TASKS[task][0]:
+        if len(ids) != TASKS[task][0] or len(ids) != len(rows):
             raise ValueError(f"Wrong size for {task}")
         if set(gold.get(task, {})) - ids:
             raise ValueError("Unknown gold override ID")
@@ -153,7 +153,7 @@ def main():
             if task in FIN:
                 r["original_gold"] = r["y_true"]
                 r["y_true"] = gold.get(task, {}).get(r["id"], r["original_gold"])
-                if number(r["y_true"]) is None:
+                if number(r["y_true"]) is None and not yesno(r["y_true"]):
                     unresolved.append(r["id"])
             r["mask_A"], r["mask_B"] = masks(task, r["text"], r["context_2"])
         if unresolved:

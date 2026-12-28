@@ -40,31 +40,40 @@ def hide(x, audit, visible):
 
 def reference(router, S, b, out):
     """Independent full V scan for every omitted item. Only diagnostics read its grade."""
-    x, grid = router.x, router.grid
+    x = router.x
     I = np.flatnonzero(~membership(x.N, S))
-    counts = grid.counts(S)
-    F = np.flatnonzero((counts <= b).all(1))
-    actions = grid.actions(F[:, None], I)
-    fits = (counts[F, None] + x.loss[I, actions] <= b).all(2)
-    assert fits.any(0).all()
-    k = F[fits.argmax(0)]
     V = np.column_stack((np.broadcast_to(S, (len(I), len(S))), I))
-    a = grid.actions(k[:, None], V)
+    if router.gate:
+        a = np.zeros(V.shape, np.int8)
+    else:
+        grid = router.grid
+        counts = grid.counts(S)
+        F = np.flatnonzero((counts <= b).all(1))
+        actions = grid.actions(F[:, None], I)
+        fits = (counts[F, None] + x.loss[I, actions] <= b).all(2)
+        assert fits.any(0).all()
+        k = F[fits.argmax(0)]
+        a = grid.actions(k[:, None], V)
     balance = b - x.loss[V, a].sum(1)
     assert (balance >= 0).all()
-    phases = [(router.rank, 3, router.need)]
+    phases = []
+    if router.gate:
+        phases.append((router.local_rank, 2, router.local_need, router.eligible))
+    phases.append((router.rank, 3, router.need, None))
     if x.task in FIN:
-        phases.append((router.local_rank, 2, router.local_need))
+        phases.append((router.local_rank, 2, router.local_need, x.loss[:, 2, 1] == 0))
     row = np.arange(len(I))
-    for rank, q, need in phases:
+    for rank, q, need, eligible in phases:
         for col in np.argsort(rank[V], axis=1).T:
             h = V[row, col]
             take = (a[row, col] == 0) & (balance >= need[h]).all(1)
-            if q == 2:
-                take &= x.loss[h, 2, 1] == 0
+            if eligible is not None:
+                take &= eligible[h]
             a[take, col[take]] = q
             balance[take] -= x.loss[h[take], q]
     assert (balance >= 0).all()
+    if router.gate:
+        assert np.array_equal(out.action[I], a[:, -1])
     assert (x.loss[I, out.action[I]] <= x.loss[I, a[:, -1]]).all()
 
 

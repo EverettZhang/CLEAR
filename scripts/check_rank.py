@@ -3,6 +3,7 @@ import argparse
 from concurrent.futures import ProcessPoolExecutor
 import csv
 import json
+from pathlib import Path
 
 import _env
 import numpy as np
@@ -21,18 +22,13 @@ OUT = CODE / "results/crc_recovery"
 
 def control(x):
     # Keep the all-review policy alone. Both scans, keys, masks and budgets stay fixed.
-    router = Router(x, "CLEAR-Rank")
-    grid = router.grid
-    assert not grid.table[-1].any()
-    grid.table = grid.table[-1:]
-    grid.t, grid.u = grid.t[:1], grid.u[:1]
-    return router
+    return Router(x, "Ranked scan")
 
 
-def task_check(task, draws):
+def task_check(task, draws, root=ROOT, out=OUT):
     N, n = TASKS[task]
     b = budget(n)
-    data = ROOT / "data/cascades"
+    data = root / "data/cascades"
     meta = json.loads((data/"pricing_and_meta.json").read_text(encoding="utf-8"))
     rates = meta["prices_per_million"]["terra"]
     rows = []
@@ -40,7 +36,7 @@ def task_check(task, draws):
         x = load(data, task, prompt=prompt)
         tok = x.tok[:, -1].sum(1)
         if prompt == "P0":
-            with (OUT/"draws.csv").open(encoding="utf-8") as f:
+            with (out/"draws.csv").open(encoding="utf-8") as f:
                 prior = [r for r in csv.DictReader(f) if r["task"] == task and r["method"] == "CLEAR-Rank"]
             usage = x.tok[:, -1] + np.array(meta["sampling"][task+"/terra"])
             price = usage @ np.array([rates["in"], rates["out"]])/1000
@@ -80,9 +76,11 @@ def task_check(task, draws):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--draws", type=int, default=200)
+    parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--out", type=Path, default=OUT)
     args = parser.parse_args()
     with ProcessPoolExecutor(max_workers=5) as pool:
-        jobs = [pool.submit(task_check, t, args.draws) for t in TASKS]
+        jobs = [pool.submit(task_check, t, args.draws, args.root, args.out) for t in TASKS]
         rows = [r for job in jobs for r in job.result()]
     summary, paired = [], []
     for prompt, other in (("P0", "Ranked scan"), ("P1", "Late scan")):
@@ -106,6 +104,6 @@ if __name__ == "__main__":
         comparisons = [dict(prompt=p, baseline=m, **s) for (p,m),s in
                        zip([("P0","Ranked scan"), ("P1","Late scan")], stats)]
         print(csv_string(comparisons))
-        save(OUT/"controls.csv", csv_string(summary))
-        save(OUT/"control_draws.csv", csv_string(rows))
-        save(OUT/"control_intervals.csv", csv_string(comparisons))
+        save(args.out/"controls.csv", csv_string(summary))
+        save(args.out/"control_draws.csv", csv_string(rows))
+        save(args.out/"control_intervals.csv", csv_string(comparisons))

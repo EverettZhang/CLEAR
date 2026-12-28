@@ -3,8 +3,8 @@ import json
 from pathlib import Path
 
 import numpy as np
-from src.core import Batch
-from src.scoring import CLASSES, SAMPLES, bonus
+from src.core import Batch, Grid
+from src.scoring import CLASSES, JOINT_TASKS, SAMPLES, bonus, l1_record
 
 PAIRS = {"Primary": ("qwen", "qwen27", "terra"),
          "SwapS1": ("qwen", "qwen27", "swap"),
@@ -65,6 +65,29 @@ def path_for(folder, task, pair="Primary", prompt="P0"):
     return Path(folder)/f"{task}__{pair}__{prompt}.jsonl"
 
 
+def from_parts(task, role, rows, parts, refused=()):
+    """Always derive prediction, five-way agreement and losses together."""
+    last = {(p["id"], p["part"]): p["response"] for p in parts}
+    blank = dict(texts=[""], tok_in=0, tok_out=0, latency_ms=0.)
+    result = {}
+    for row in rows:
+        uid = row["id"]
+        missing = uid in refused and (uid, 0) not in last
+        calls = ([blank]*(SAMPLES+1) if missing else
+                 [last[uid, k] for k in range(SAMPLES+1)])
+        rec = l1_record(task, row, 1 if role == "qwen" else 2, calls[0], calls[1:],
+                        allow_malformed=True)
+        if missing:
+            rec["api_refused_safety_400"] = True
+        result[uid] = rec
+    return result
+
+
+def safety_refusals(task, failures):
+    return {f["id"] for f in failures if task == "HotpotQA" and
+            any("status=400" in m and "安全" in m for m in f.get("reasons", ()))}
+
+
 def assemble(task, rows, *stages):
     result = []
     for r in rows:
@@ -93,6 +116,20 @@ def batch(task, rows):
     return Batch(task, s, np.array([[1, r["mask_A"], r["mask_B"]] for r in rows], np.int8),
                  loss, np.array([r["equiv"] for r in rows], np.int8), pred, tok,
                  np.array([r["y_true"] for r in rows], object), np.array([r["id"] for r in rows]))
+
+
+def check_losses(task, data):
+    """Check the assumptions used by the CRC window and Joint on a complete batch."""
+    x = batch(task, data)
+    keys = x.equivalence()[:, 1:]
+    loss = x.loss[:, 1:]
+    if not (loss <= x.g[:, None]).all():
+        raise ValueError(f"{task}: debit exceeds mask")
+    if ((keys[:, :, None] == keys[:, None, :]) &
+            (loss[:, :, None] != loss[:, None, :]).any(-1)).any():
+        raise ValueError(f"{task}: unequal losses for equivalent outputs")
+    if task in JOINT_TASKS and not (Grid(x).joint_tables()[:, :, 1:] == loss).all((2, 3)).any(0).all():
+        raise ValueError(f"{task}: observed loss outside joint table")
 
 
 def load(folder, task, pair="Primary", prompt="P0"):

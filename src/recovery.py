@@ -2,7 +2,27 @@
 import numpy as np
 
 from .core import Decision, Grid, Window, membership, scan, tie_keys
-from .scoring import FIN, bonus
+from .scoring import CLASSES, FIN, bonus, canonical
+
+
+GATES = ("Gate-Agree", "Gate-1", "Gate-0.8", "Gate-Band", "Gate-Mask",
+         "Gate-Strict", "Gate-Prior", "Gate-Selective", "Gate-Local",
+         "Gate-Blend", "Gate-Balance")
+SCREEN = ("Late scan lazy", "CLEAR-Recover", "CLEAR-Rank", "Ranked scan",
+          "Rank-Wide", "Rank-Balance", *GATES)
+METHODS = (*SCREEN, "Balance scan")
+PAPER = ("Rank-Balance", "CLEAR-Rank", "Balance scan", "Gate-Balance")
+
+
+def balanced(x):
+    """Route concentrated classes to the late scan using only local predictions."""
+    keep = np.ones(x.N, bool)
+    if x.task in CLASSES:
+        labels = CLASSES[x.task]
+        for label in labels:
+            if np.all((x.pred[:, :2] == label).mean(0) > 1.1/len(labels)):
+                keep &= x.pred[:, 1] != label
+    return keep
 
 
 def agreement(x, left, right):
@@ -11,15 +31,21 @@ def agreement(x, left, right):
 
 class LocalGrid(Grid):
     """Two local exits, with the remote model reserved for the residual scan."""
-    def __init__(self, x, agree, tie):
+    def __init__(self, x, agree, tie, method="CLEAR-Rank"):
         self.x = x
         self.keys = x.equivalence()
         exits = []
         for j, size in enumerate((13, 9)):
             eligible = agree & (x.s[:, j] == 1)
+            if method == "Rank-Wide" and j == 1:
+                eligible = x.s[:, 1] == 1
+            if method == "Rank-Balance" and x.task in CLASSES:
+                if j == 1:
+                    eligible = x.s[:, 1] == 1
+                eligible &= balanced(x)
             if x.task in FIN:
                 eligible &= x.loss[:, j+1, 1] == 0  # observed arithmetic trace
-            order = np.lexsort((tie, -x.s[:, 1-j]))
+            order = np.lexsort((tie, -x.s[:, 1-j], ~agree))
             ids = order[eligible[order]]
             rank = np.full(x.N, x.N)
             rank[ids] = np.arange(len(ids))
@@ -53,6 +79,9 @@ class Router:
     """Cache only quantities independent of the audit. Reuse for multiple draws."""
     def __init__(self, x, method):
         self.x = x
+        if method not in METHODS:
+            raise ValueError(method)
+        self.gate = method in GATES
         self.late_only = method == "Late scan lazy"
         self.finance = x.task in FIN
         self.need = x.g.copy()
@@ -63,7 +92,7 @@ class Router:
             keys = [(-x.s[:, -1], top)]
         else:
             if x.M != 3:
-                raise ValueError("CLEAR-Recover and CLEAR-Rank use three cached stages")
+                raise ValueError(f"{method} needs three stages")
             agree = agreement(x, 0, 1).astype(bool)
             self.local_rank = np.argsort(np.lexsort((tie, ~agree, -x.s[:, 1])))
             self.local_need = x.g.copy()
@@ -73,7 +102,40 @@ class Router:
                 self.grid = Grid(x)
                 keys = [(-np.round(x.s[:, -1] + .05*x.e, 12), top - .05)]
             else:
-                self.grid = LocalGrid(x, agree, tie)
+                if self.gate:
+                    high = x.s[:, 1] == 1
+                    if method == "Gate-Agree":
+                        high &= agree
+                    elif method in ("Gate-Strict", "Gate-Prior"):
+                        high &= agree & (x.s[:, 0] >= .8)
+                    elif method in ("Gate-Blend", "Gate-Balance"):
+                        if self.finance:
+                            high &= agree & (x.s[:, 0] >= .4)
+                        if method == "Gate-Balance":
+                            high &= balanced(x)
+                    elif method in ("Gate-Selective", "Gate-Local"):
+                        if self.finance:
+                            high &= x.s[:, 0] >= .4
+                        elif x.task in CLASSES:
+                            high &= agree & (x.s[:, 0] >= .8)
+                    elif method == "Gate-0.8":
+                        high = x.s[:, 1] >= .8
+                    elif method in ("Gate-Band", "Gate-Mask"):
+                        if x.task in CLASSES:
+                            high |= agree & (x.s[:, 1] >= .8)
+                        elif not self.finance:
+                            high &= agree
+                    if self.finance:
+                        high &= (x.loss[:, 2, 1] == 0) & np.array(
+                            [canonical(x.task, p) is not None for p in x.pred[:, 1]])
+                    self.eligible = high
+                    self.local_rank = np.argsort(np.lexsort((tie, -x.s[:, 0], ~agree, -x.s[:, 1])))
+                else:
+                    variant = "Rank-Balance" if method == "Balance scan" else method
+                    self.grid = LocalGrid(x, agree, tie, variant)
+                    if method in ("Ranked scan", "Balance scan"):
+                        self.grid.table = self.grid.table[-1:]
+                        self.grid.t, self.grid.u = self.grid.t[:1], self.grid.u[:1]
                 keys = [(-x.s[:, 2], top)]
                 if self.finance:
                     self.need[:, 1] = x.loss[:, 3, 1]
@@ -81,13 +143,31 @@ class Router:
                     keys.append((self.need[:, 1], np.zeros(x.N)))
                 keys += [(-agreement(x, 1, 2), top), (-x.s[:, 1], -x.s[:, 1]),
                          (-x.e, top), (-x.s[:, 0], -x.s[:, 0])]
+                if method == "Gate-Mask":
+                    flags = x.g[:, 1:].sum(1)
+                    keys.insert(0, (flags, flags))
+                    self.local_rank = np.argsort(np.lexsort((self.local_rank, flags)))
+                if method in ("Gate-Prior", "Gate-Local", "Gate-Blend", "Gate-Balance",
+                              "Rank-Balance", "Balance scan"):
+                    # A local score band is known before making any late calls.
+                    band = -(x.s[:, 1] == 1).astype(int)
+                    keys.insert(0, (band, band))
         self.rank, self.best = paired_ranks([*keys, (tie, tie)])
 
     def run(self, S, b):
         x = self.x
-        if self.late_only:
+        if self.late_only or self.gate:
             audit = membership(x.N, S)
             out = Decision(np.zeros(x.N, np.int8), audit.copy())
+            if self.gate:
+                # One fixed local scan. Only admitted audit items spend the shared budget.
+                pool = scan(x, S[self.eligible[S]], self.local_rank, b, 2, need=self.local_need)
+                local = self.eligible & admits(pool, self.local_rank, np.arange(x.N), self.local_need)
+                out.action[local & ~audit] = 2
+                out.p1 = out.action.copy()
+                S = S[~local[S]]
+                b = pool[1][-1]
+                audit |= local
             self._fill(out, S, np.flatnonzero(~audit), b, True, True)
             return out
         w = Window(self.grid, S, b)

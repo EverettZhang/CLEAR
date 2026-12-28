@@ -10,9 +10,9 @@ from diagnostics import bootstrap
 from src.scoring import TASKS
 
 root = Path(__file__).resolve().parents[2]
-results = root / "code/results/crc_recovery"
+results = root / "code/results/crc_fixed/original/paper_P0_200"
 out = root / "paper/figures"
-panels = root / "ccfa-workfiles/writing/clear/replay/summary/figures"
+panels = root / "code/results/crc_fixed/paper_tables/figures"
 
 
 def read(path):
@@ -29,9 +29,9 @@ def paired():
         return np.column_stack((values, values.mean(1)))
     fig, axes = plt.subplots(1, 2, sharey=True, figsize=(4.95, 2.30), layout="constrained")
     for ax, metric, sign, title, ticks in zip(
-            axes, ("saved", "usd_1k"), (1, -1),
-            ("Review saved (pp)", "API savings ($/1k)"), ([-10, 0, 10], [-10, 0, 10, 20])):
-        delta = sign*(matrix("CLEAR-Rank", metric)-matrix("Late scan lazy", metric))
+            axes, ("saved", "usd"), (1, -1),
+            ("Review saved (pp)", "API savings ($/1k)"), ([-2, 0, 4, 8, 12], [-2, 0, 4, 8, 12])):
+        delta = sign*(matrix("Rank-Balance", metric)-matrix("CLEAR-Rank", metric))
         mean = delta.mean(0)
         lo, hi = np.quantile(bootstrap([delta], 10000), [.025, .975], axis=0)
         ax.axvline(0, color="#7a8084", lw=.8, ls="--")
@@ -51,8 +51,8 @@ def paired():
         ax.grid(axis="x", color="#dddddd", lw=.45)
         ax.set_axisbelow(True)
     axes[0].set_yticks(range(5, -1, -1), ["FinQA", "FinanceBench", "HotpotQA", "SST-2", "AG News", "Mean"])
-    axes[0].set_xlim(-12.5, 12.5)
-    axes[1].set_xlim(-13, 24)
+    axes[0].set_xlim(-3.5, 12.8)
+    axes[1].set_xlim(-3.5, 14.5)
     fig.savefig(out/"exp_rank.pdf")
     plt.close(fig)
 
@@ -93,7 +93,10 @@ def appendix():
     b.set_xlabel("Budget $b_A$")
     fig.savefig(out/"exp_abl_cb.pdf")
     plt.close(fig)
-    fig = plot.mechanism(read(panels/"mech_panels.csv"))
+    data = read(panels/"mech_panels.csv")
+    if {r["Panel"] for r in data} != {"a", "b"}:
+        raise ValueError("Run both synthetic and diagnostics before exporting the mechanism figure")
+    fig = plot.mechanism(data)
     fig.set_size_inches(5.35, 2.94)
     a, b = fig.axes
     handles, labels = a.get_legend_handles_labels()

@@ -5,10 +5,11 @@ import re
 import time
 import numpy as np
 from src.core import CAPS, Grid, Window, budget, membership, phased
+from src.recovery import PAPER, Router
 from src.baselines import (METHODS, GRIDS, MONO, OURS, ROUTERS, SINGLE, baseline,
                            direct, logistic, power)
 from tools.cache import append, index, load, read, resume
-from src.scoring import TASKS, CLASSES, JOINT_TASKS, number, ok
+from src.scoring import TASKS, CLASSES, JOINT_TASKS, number, ok, yesno
 from diagnostics import (reference, reversals, quality, oracle, synthetic, attribution,
                          temperature, financial_reversals)
 
@@ -106,7 +107,10 @@ def evaluate(x, n, methods, cfg, key, *, u=CAPS, stream="C", detail=False, diagn
              source=None):
     path = cfg.work/(str(key)+".jsonl")
     draws = resume(path)[:cfg.draws]
+    if draws and set(draws[0]["methods"]) != set(methods):
+        raise ValueError(f"{path}: methods changed, use a new --out")
     cached = len(draws)
+    routers = {name: Router(x, name) for name in methods if name in PAPER}
     grid = Grid(x, **(grid_kw or {}))
     b = budget(n, u) if b is None else np.asarray(b)
     target = clean or x
@@ -144,6 +148,8 @@ def evaluate(x, n, methods, cfg, key, *, u=CAPS, stream="C", detail=False, diagn
                         d = w.tight()
                     else:
                         d = w.joint()
+                elif name in routers:
+                    d = routers[name].run(S, b)
                 elif name in ("CLEAR-CB", "CLEAR-Q", "CLEAR-Phased"):
                     kw = dict(phase_kw or {})
                     d = phased(x, S, kw.pop("mode", name.split("-")[1]), b=b, **kw)
@@ -154,7 +160,7 @@ def evaluate(x, n, methods, cfg, key, *, u=CAPS, stream="C", detail=False, diagn
                 else:
                     d = baseline(name, grid, S, C, u, cfg.boot_crc)
                 ms = 1000*(time.perf_counter()-start)
-                if name == methods[0] and name in ("CLEAR", "CLEAR-1"):
+                if name == "CLEAR" or (name == methods[0] and name == "CLEAR-1"):
                     ms += count_ms
                 if name == "CLEAR" and (diagnostic or grid_kw or key in ("R1", "R3", "R5")):
                     d.widths = w.widths()
@@ -167,6 +173,8 @@ def evaluate(x, n, methods, cfg, key, *, u=CAPS, stream="C", detail=False, diagn
                 base = outputs["CLEAR"]
                 refined = {m: outputs[m] for m in ("Tight", "CLEAR+Joint") if m in outputs}
                 diag = reference(w, base, refined)
+                if diag["dom"] or not diag["within"] or any(diag["refined_dom"].values()):
+                    raise ValueError(f"{cfg.work.name}/{key}/{draw}: invalid reference {diag}")
                 previous = base.action
                 for name, decision in refined.items():
                     if ((previous > 0) & (decision.action != previous)).any():
@@ -192,7 +200,7 @@ def evaluate(x, n, methods, cfg, key, *, u=CAPS, stream="C", detail=False, diagn
 
     result = {m: summarize([d["methods"][m] for d in draws], target.N, size, u) for m in methods}
     # A three-stage grid needs the complete middle score vector to set its cutoffs.
-    use_middle = (*GRIDS, "Equal-split CRC", "Envelope CRC", "Aldirawi-Grid", "Det.-Stab.", "OOD",
+    use_middle = (*PAPER, *GRIDS, "Equal-split CRC", "Envelope CRC", "Aldirawi-Grid", "Det.-Stab.", "OOD",
                   "CLEAR", "CLEAR-1", "Tight", "CLEAR+Joint", "Stage 2 only")
     for name, stats in result.items():
         stats["skip2"] = stats["skip"] if x.M == 2 else float(name not in use_middle)
@@ -225,8 +233,10 @@ def finance_suite(x, n, cfg):
         gold, loss = x.gold.copy(), x.loss.copy()
         for uid, value in revised.items():
             i = ids[uid]
-            if number(gold[i]) is not None or number(value) is None:
-                raise ValueError(f"{uid}: expected a non-scalar reference and a scalar replacement")
+            if number(gold[i]) is not None or yesno(gold[i]) or yesno(value):
+                continue  # Full judge exports also contain original scalars and booleans.
+            if number(value) is None:
+                raise ValueError(f"{uid}: expected a numeric replacement")
             gold[i] = value
             loss[i, 1:, 0] = [not ok(p, value) for p in x.pred[i]]
             loss[i, 1:, 2] = x.g[i, 2]*loss[i, 1:, 0]
@@ -329,7 +339,7 @@ def run(job):
         out[str(key)] = evaluate(data, count, methods, cfg, key, **kw)
 
     if suite == "main":
-        methods = ("CLEAR", "CLEAR-Phased")+tuple(m for m in METHODS if m != "CLEAR")
+        methods = (*PAPER, "CLEAR", "CLEAR-Phased")+tuple(m for m in METHODS if m != "CLEAR")
         methods += ("Tight",) if task in JOINT_TASKS else ()
         record("C", methods, detail=True)
         record("20", methods, count=x.N//5)
@@ -337,7 +347,7 @@ def run(job):
         record("C", ROUTERS+MONO+GRIDS+SINGLE, detail=True)
         record("20", ROUTERS+MONO+GRIDS+SINGLE, count=x.N//5)
     elif suite == "backbone":
-        record("C", BACKBONE, detail=True)
+        record("C", BACKBONE, detail=True, diagnostic=True)
     elif suite == "streams":
         record("R", ROUTERS, stream="R")
         record("B", SINGLE+("CLEAR-CB", "CLEAR-Q"), stream="B")
