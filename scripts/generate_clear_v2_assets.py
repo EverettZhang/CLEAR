@@ -1,25 +1,11 @@
-"""Generate all CLEAR v2 paper tables (5 core + appendix tables) and figures from locked CSV/JSON.
+"""Build the five main tables and supporting appendix tables and plots.
 
-Reads strictly from:
-  - code/results/clear_v2/*.csv, safety_v2.json
-  - code/results/formula_search/stageC_v3/ablation_2027_500.csv, signed_lex_ablation.csv
-
-Writes:
-  - paper/tables/main_by_dataset.tex        (Table 1: Main results by dataset + 5-set mean)
-  - paper/tables/cert_checks.tex            (Table 2: Certificate checks by dataset)
-  - paper/tables/ablation_matched.tex       (Table 3: Matched parent -> component ablations)
-  - paper/tables/recovery_pruning.tex       (Table 4: Recovery & exact call pruning by dataset/method)
-  - paper/tables/fin_sensitivity.tex        (Table 5: Financial grading sensitivity vs baseline)
-  - paper/tables/app_by_setting.tex         (Appendix: Complete per-setting results)
-  - paper/tables/app_fin_protocols.tex      (Appendix: Full financial protocol breakdown)
-  - paper/tables/app_signed_lex_abl.tex     (Appendix: 4-factor Signed-Lex single-factor ablation)
-  - paper/figures/exp_pareto_2027.pdf       (Figure 3: Pareto frontier + per-dataset trade-offs)
-  - paper/figures/exp_gains_2027.pdf        (Figure 4: Financial grading sensitivity CIs)
+Reads results/clear_replay from run_clear_v2_eval.py --replay and clear_diagnostics.py
+plus the archived Stage C checkpoints and signed_lex_ablation.csv.
 """
 from __future__ import annotations
 
 import csv
-import json
 import math
 from pathlib import Path
 from typing import Any
@@ -30,7 +16,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-V2_DIR = ROOT / "code" / "results" / "clear_v2"
+V2_DIR = ROOT / "code" / "results" / "clear_replay"
 V3_DIR = ROOT / "code" / "results" / "formula_search" / "stageC_v3"
 TAB_DIR = ROOT / "paper" / "tables"
 FIG_DIR = ROOT / "paper" / "figures"
@@ -110,296 +96,113 @@ def fmt_int(n: int) -> str:
     return f"{n:,}".replace(",", "{,}")
 
 
-def generate_table1_main_by_dataset(
-    summary: dict[str, dict[str, str]],
-    by_ds: dict[tuple[str, str], dict[str, str]],
-) -> None:
-    """Table 1: Main results by dataset (FinQA, FinB., Hotp., SST-2, AG N.) + 5-setting mean."""
-    blocks = [
-        ["Aldirawi-Grid", "Envelope CRC", "CompCRC", "ConfCascade", "Late(orig)"],
-        ["CLEAR(orig)", "CLEAR+T+obsA+e23(0.50b)", "Agree_scan", "Scan-S5clip"],
-        ["Relay-Scan", "CLEAR-Pro", "CLEAR-Bal", "CLEAR-Zero", "CLEAR-Eco"],
-    ]
-    all_shown = [m for blk in blocks for m in blk]
-    # Find best Saved per task and overall
-    best_task = {
-        t: max(float(by_ds[(m, t)]["saved"]) for m in all_shown)
-        for t in TASKS
-    }
-    best_mean = max(float(summary[m]["mean_saved"]) for m in all_shown)
+def generate_evidence_tables(summary, by_ds, fin_sens):
+    pro, clip, relay = 'CLEAR-Pro', 'Scan-S5clip', 'Relay-Scan'
+    pair = {(r['scope'], r['child'], r['parent']): r for r in read_csv(V2_DIR / 'paired.csv')}
+    cost = {r['scope']: r for r in read_csv(V2_DIR / 'token_risk.csv')}
+    task_names = {t: 'AG News' if t == 'AGNews' else t for t in TASKS}
+    def row(*cells):
+        return ' & '.join(map(str, cells)) + r' \\'
 
-    lines = [
-        r"\begin{table*}[t]",
-        r"\centering",
-        r"\scriptsize",
-        r"\renewcommand{\arraystretch}{0.90}",
-        r"\setlength{\tabcolsep}{1.8pt}",
-        r"\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrrrrrrrr@{}}",
-        r"\toprule",
-        r" & \multicolumn{5}{c}{Review Savings by Dataset (\%)} & \multicolumn{7}{c}{5-Setting Aggregate (\% except \$/1k)} \\",
-        r"\cmidrule(lr){2-6}\cmidrule(lr){7-13}",
-        r"Method & FinQA & FinB. & Hotp. & SST-2 & AG N. & Saved & Tok. & \$/1k & $E$ & $A$ & $B$ & Over \\",
-        r"\midrule",
-    ]
-    for bi, blk in enumerate(blocks):
-        if bi > 0:
-            lines.append(r"\midrule")
-        for m in blk:
-            s = summary[m]
-            is_ours = m in ("Relay-Scan", "CLEAR-Pro", "CLEAR-Bal", "CLEAR-Zero", "CLEAR-Eco")
-            name = f"\\textbf{{{DISPLAY[m]}}}" if m == "CLEAR-Pro" else DISPLAY[m]
-            t_cells = []
-            for t in TASKS:
-                v = float(by_ds[(m, t)]["saved"])
-                txt = f2(v)
-                if abs(v - best_task[t]) < 1e-6:
-                    txt = f"\\best{{{txt}}}"
-                t_cells.append(txt)
-            ms = float(s["mean_saved"])
-            ms_txt = f"\\best{{{f2(ms)}}}" if abs(ms - best_mean) < 1e-6 else (f"\\textbf{{{f2(ms)}}}" if m == "CLEAR-Pro" else f2(ms))
-            tk_txt = f"\\textbf{{{f2(float(s['mean_tok']))}}}" if m == "CLEAR-Pro" else f2(float(s["mean_tok"]))
-            row = (
-                f"{name} & " + " & ".join(t_cells)
-                + f" & {ms_txt} & {tk_txt} & {f2(float(s['mean_usd']))}"
-                + f" & {f2(float(s['E']))} & {f2(float(s['A']))} & {f2(float(s['B']))} & {f2(float(s['over']))} \\\\"
-            )
-            lines.append(row)
-    lines.extend([
-        r"\bottomrule",
-        r"\end{tabular*}",
-        r"\caption{\figtitle{Main results by dataset at risk targets $(E,A,B)=(10,3,3)\%$.} "
-        r"Dataset columns report mean manual reviews saved (\%) across available cascade settings (five settings per task; four for FinanceBench, FinB.). "
-        r"Aggregate columns average the five settings equally. Tok.\ reports late-model main-decode tokens saved; \$/1k prices late API calls including five $T{=}0.7$ samples (\$1/\$5 per 1M in/out tokens; \$0.15/\$0.60 on Swap-S1). "
-        r"Over counts individual audit draws exceeding any target. Bold marks column best and our primary method CLEAR-Pro.}",
-        r"\label{tab:main_dataset}",
-        r"\end{table*}",
-    ])
-    write_tex(TAB_DIR / "main_by_dataset.tex", "\n".join(lines))
+    def emit(name, cols, rows, caption, label=None, wide=True):
+        env = 'table*' if wide else 'table'
+        lines = [rf'\begin{{{env}}}[!t]', r'\centering\footnotesize\setlength{\tabcolsep}{2pt}',
+                 r'\renewcommand{\arraystretch}{1.05}',
+                 r'\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}' + cols + r'@{}}',
+                 r'\toprule', *rows, r'\bottomrule', r'\end{tabular*}',
+                 r'\caption{' + caption + '}', r'\label{tab:' + (label or name) + '}', rf'\end{{{env}}}']
+        write_tex(TAB_DIR / (name + '.tex'), '\n'.join(lines))
 
+    def signed(x):
+        return '$' + ('0.00' if abs(float(x)) < .005 else f'{float(x):+.2f}') + '$'
 
-def generate_table2_cert_checks(
-    cert_task: list[dict[str, str]],
-    safety: dict[str, Any],
-    v3_abl: dict[str, dict[str, str]],
-) -> None:
-    """Table 2: Certificate checks by dataset (LOO dom, Pass 1 revisions, budget violations)."""
-    lines = [
-        r"\begin{table}[t]",
-        r"\centering",
-        r"\scriptsize",
-        r"\renewcommand{\arraystretch}{0.92}",
-        r"\setlength{\tabcolsep}{1.5pt}",
-        r"\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrr@{}}",
-        r"\toprule",
-        r"Dataset & LOO Checks & Dom. & P1 Rev. & Bud. \\",
-        r"\midrule",
-    ]
-    tot_checks = tot_dom = tot_p1 = tot_bud = 0
-    for r in cert_task:
-        # Include 5 locked + CLEAR (base) + Tight-CLEAR? Wait: cert_task already sums all5_checks and base_checks;
-        # Let's show the 5 locked rules + CLEAR (base) cleanly: use pro_checks * 5 = all5_checks (all 5 locked rules)
-        # Wait: let's report the exact 5 locked rules per dataset so counts are clean and exact!
-        chk = int(r["all5_checks"])
-        tot_checks += chk
-        tot_dom += int(r["loo_dom"])
-        tot_p1 += int(r["p1_revised"])
-        tot_bud += int(r["budget_exceed"])
-        lines.append(
-            f"{TASK_SHORT[r['task']]} & {fmt_int(chk)} & {r['loo_dom']} & {r['p1_revised']} & {r['budget_exceed']} \\\\"
-        )
-    lines.append(r"\midrule")
-    lines.append(
-        f"\\textbf{{All 5 Locked}} & \\textbf{{{fmt_int(tot_checks)}}} & \\textbf{{{tot_dom}}} & \\textbf{{{tot_p1}}} & \\textbf{{{tot_bud}}} \\\\"
-    )
-    # Also add All 7 checked (including CLEAR base & Tight-CLEAR) and Eliminated Counterexample
-    all7 = int(safety["loo_total_checks_all7"])
-    lines.append(
-        f"All 7 Checked & {fmt_int(all7)} & {safety['loo_dom']} & {safety['p1_revised']} & {safety['budget_exceed']} \\\\"
-    )
-    cr = v3_abl["F1a_conflict_reuse"]
-    lines.append(r"\midrule")
-    lines.append(
-        f"Conflict reuse & {fmt_int(int(cr['loo_total']))} & \\textcolor{{rust}}{{\\textbf{{{cr['loo_dom']}}}}} & {cr['p1_revised']} & {cr['budget_exceed']} \\\\"
-    )
-    lines.extend([
-        r"\bottomrule",
-        r"\end{tabular*}",
-        r"\caption{\figtitle{Leave-one-out certificate checks by dataset (50 draws/setting).} "
-        r"Across the five locked rules (Relay-Scan and four CLEAR-Pro variants), every omission satisfies Eq.~\eqref{eq:dom} with zero dominance (Dom.), Pass~1 revision (P1 Rev.), or reference budget (Bud.) violations. "
-        r"The eliminated conflict-reuse heuristic triggers 157 violations.}",
-        r"\label{tab:cert_checks}",
-        r"\end{table}",
-    ])
-    write_tex(TAB_DIR / "cert_checks.tex", "\n".join(lines))
+    def ci(r, key, digits=2):
+        a, lo, hi = [float(r[key + suffix]) for suffix in ('', '_lo', '_hi')]
+        return f'${a:+.{digits}f}\\;[{lo:+.{digits}f},{hi:+.{digits}f}]$'
 
+    methods = ['Envelope CRC', 'CompCRC', 'Late(orig)', 'CLEAR(orig)', clip, relay, pro]
+    lines = []
+    for metric, heading in [('saved', 'Human reviews saved'), ('tok', 'Late-model tokens saved')]:
+        if lines:
+            lines += [r'\midrule']
+        lines += [row(r'\multicolumn{9}{@{}l}{\textbf{' + heading + r'} (\%, higher is better)}'),
+                  row('Dataset', 'Envelope', 'Split', 'Late', 'CLEAR', 'Clipped', 'Relay', r'\textbf{Pro}', r'$\Delta$ vs.\ Clipped (pp)'), r'\midrule']
+        for t in (*TASKS, 'All'):
+            if t == 'All':
+                lines.append(r'\addlinespace[2pt]')
+            vals = [float(summary[m]['mean_' + metric] if t == 'All' else by_ds[m,t][metric]) for m in methods]
+            lines.append(row(task_names.get(t, r'\textbf{Setting mean}'), *(f'{v:.2f}' for v in vals), signed(pair[t,pro,clip][metric])))
+    emit('main_by_dataset', 'lrrrrrrrr', lines,
+         r'\figtitle{What does each method save at the same risk targets $(10,3,3)\%$?} '
+         r'Review savings use the whole batch as the denominator. Token savings use the cost in tokens of calling the late model once per question. '
+         r'Envelope uses monotone losses. Split divides the budget between exits. Late uses the last route alone. '
+         r'Clipped, Relay and Pro denote Clipped-Logit, Relay-Scan and CLEAR-Pro. Each dataset averages its available settings. '
+         r'The setting mean weights tasks equally within each setting and then averages the five settings. Differences use unrounded means.', 'main_dataset')
 
-def generate_table3_ablation_matched(
-    summary: dict[str, dict[str, str]],
-    ci_map: dict[tuple[str, str, str], dict[str, str]],
-    v3_abl: dict[str, dict[str, str]],
-    slex_abl: dict[str, dict[str, str]],
-) -> None:
-    """Table 3: Matched parent -> component ablation table showing Delta Saved and Delta Tok."""
-    def ci_str(scope: str, a: str, b: str) -> tuple[str, str]:
-        r = ci_map[(scope, a, b)]
-        return (
-            f"{f2(float(r['dSaved']), True)} [{f2(float(r['dSaved_lo']), True)}, {f2(float(r['dSaved_hi']), True)}]",
-            f2(float(r["dTok"]), True),
-        )
+    lines = [row('Dataset', 'LOO checks', 'Violations', 'Revisions', 'Overdrafts', '$E$', '$A$', '$B$', r'Over (\%)'), r'\midrule']
+    cert = [r for r in read_csv(V2_DIR/'certificate_detail.csv') if r['method']==pro]
+    for t in (*TASKS, 'All'):
+        group = [r for r in cert if t=='All' or r['task']==t]
+        counts = [fmt_int(sum(int(r[k]) for r in group)) for k in ['loo_total','loo_dom','p1_revised','budget_exceed']]
+        if t == 'All': lines.append(r'\midrule')
+        lines.append(row(task_names.get(t,'All'), *counts, *(f2(float(cost[t][k])) for k in ['E','A','B','over'])))
+    emit('cert_checks','lrrrrrrrr',lines,
+         r'\figtitle{CLEAR-Pro certificate checks and realized risks.} The first 50 draws per setting test omitted-item dominance, revisions of first-pass releases and negative reference balances. '
+         r'The last four columns use all 500 draws. They give mean residual losses (\%) and the percentage of draws exceeding any target. The last row sums counts and averages rates by setting.')
 
-    # Pull matched v3_abl deltas (all on identical DIR-fixed seed=2027 500 draws!)
-    def v3_delta(child: str, parent: str) -> tuple[str, str]:
-        ds = float(v3_abl[child]["mean_saved"]) - float(v3_abl[parent]["mean_saved"])
-        dt = float(v3_abl[child]["tok_pct"]) - float(v3_abl[parent]["tok_pct"])
-        return f2(ds, True), f2(dt, True)
+    ablations = [('Scan-S5zero',clip,'Signed-Lex scan','Use Clipped-Logit ranking'),
+                 (clip,relay,'Clipped-Logit','Use the three relay gates'),
+                 (relay,'Pro-noJoint','Relay-Scan','Add the local window and its caps'),
+                 ('Pro-noJoint',pro,'Pro without Joint','Apply Joint to queried deferrals')]
+    lines = [row('Parent','Single change',r'$\Delta$ reviews (pp)',r'$\Delta$ tokens (pp)'), r'\midrule']
+    for a,b,name,change in ablations:
+        r = pair['All', b, a]
+        lines.append(row(name,change, signed(r['saved']), signed(r['tok'])))
+    emit('ablation_matched','llrr',lines,
+         r'\figtitle{Matched changes in savings.} Each row starts from its named parent on the same outputs and audits. Positive values mean more savings. The local window includes its fixed pruning rule. Table~\ref{tab:app_paired} gives paired intervals.')
 
-    s_sf_ds = float(slex_abl["Agree+signfix"]["mean_saved"]) - float(slex_abl["Agree_scan"]["mean_saved"])
-    s_sf_dt = float(slex_abl["Agree+signfix"]["tok_pct"]) - float(slex_abl["Agree_scan"]["tok_pct"])
+    info = [r for r in read_csv(V2_DIR/'recovery_pruning_detail.csv') if r['method']==pro]
+    lines = [row('Dataset', 'Decisions', 'Pass 1', 'Local', 'Joint', 'Calls pruned', 'Plan diff.', 'Action diff.'),r'\midrule']
+    for t in (*TASKS,'All'):
+        if t=='All': lines.append(r'\midrule')
+        group = [r for r in info if t=='All' or r['task']==t]
+        lines.append(row(task_names.get(t,'Total'), *(fmt_int(sum(int(r[k]) for r in group)) for k in
+                         ['queries','pass1_releases','local_gate_rec','joint_rec','pruned_calls','call_mismatch','action_mismatch'])))
+    emit('recovery_pruning','lrrrrrrr',lines,
+         r'\figtitle{What happens before and after a late call?} Counts sum repeated CLEAR-Pro decisions over all settings and draws. Pass~1 avoids the call by releasing locally. Local counts second-gate releases after a call. Joint counts additional releases. Pruning skips a call on a queued item. We compare plans with the first gate alone and final actions with eager execution.')
 
-    d_cl_s, d_cl_t = ci_str("5-set Mean", "Scan-S5clip", "Agree_scan")
-    d_sl_s, d_sl_t = ci_str("5-set Mean", "Scan-S5zero", "Agree_scan")
-    d_gr_s, d_gr_t = ci_str("5-set Mean", "Relay-Scan", "Scan-S5clip")
-    d_w1f_ds, d_w1f_dt = v3_delta("W1f_obsAB_s1agree", "D3_exact_half")
-    d_sh_ds, d_sh_dt = v3_delta("D3_split_half", "D3_exact_half")
-    d_pc_ds, d_pc_dt = v3_delta("W4_gE0.5_tP1", "W1f_obsAB_s1agree")
-    d_gp_s, d_gp_t = ci_str("5-set Mean", "Pro-W1f-GP", "Pro-W1f-noGP")
-    d_gp_s2_s, d_gp_s2_t = ci_str("SwapS2/P0", "Pro-W1f-GP", "Pro-W1f-noGP")
-    d_w1c_s, d_w1c_t = ci_str("5-set Mean", "CLEAR-Pro", "Pro-W1f-GP")
-    d_fj_ds, d_fj_dt = v3_delta("StdCLEAR+R1d_obs+J_full", "CLEAR+T+obsA+e23(0.50b)")
-    d_frj_ds, d_frj_dt = v3_delta("StdCLEAR+R1d_obs+J_free", "CLEAR+T+obsA+e23(0.50b)")
-    d_pj_s, d_pj_t = ci_str("5-set Mean", "CLEAR-Pro", "Pro-noJoint")
+    protocols = {(r['protocol'],r['method']): r for r in fin_sens}
+    lines = [row('Grading', 'FinQA', 'FinanceBench', 'Clipped', 'Pro', r'$\Delta$ reviews', r'$\Delta$ tokens'), r'\midrule']
+    for p in ('original','numeric','extended'):
+        a,b = protocols[p,pro],protocols[p,clip]
+        lines.append(row(p.title(), *(signed(float(a[t])-float(b[t])) for t in TASKS[:2]),
+                         f2(float(b['saved'])), f2(float(a['saved'])), signed(a['dSaved_vs_Clipped']),signed(a['dTok_vs_Clipped'])))
+    emit('fin_sensitivity','lrrrrrr',lines,
+         r'\figtitle{Changing the financial references on the same outputs and audits.} The two task columns give review savings differences in points. Clipped and Pro give absolute review savings (\%) over all five settings. Both final columns give setting-mean differences in points. Every difference subtracts Clipped-Logit from CLEAR-Pro under the same grader.')
 
-    # Pro vs Relay-Scan (adding full local window module to Relay-Scan)
-    d_pro_rel_s, d_pro_rel_t = ci_str("5-set Mean", "CLEAR-Pro", "Relay-Scan")
+    lines = [row('Scope','Contrast',r'$\Delta$ reviews (pp)',r'$\Delta$ tokens (pp)'),r'\midrule']
+    for t in (*TASKS,'All','No SST-2','QA only','Finance'):
+        r=pair[t,pro,clip]
+        lines.append(row(task_names.get(t,t),'Pro vs. Clipped',ci(r,'saved',3),ci(r,'tok',3)))
+    lines.append(r'\midrule')
+    for child,parent,name in [(pro,'Late(orig)','Pro vs. Late'),(pro,'CompCRC','Pro vs. Split'), (pro,'CLEAR(orig)','Pro vs. CLEAR'),(pro,relay,'Pro vs. Relay'),
+                              (clip,'Scan-S5zero','Ranking'),(relay,clip,'Relay gates'),('Pro-noJoint',relay,'Local window'),(pro,'Pro-noJoint','Joint')]:
+        r=pair['All',child,parent]
+        lines.append(row('All',name,ci(r,'saved',3),ci(r,'tok',3)))
+    emit('app_paired','llrr',lines,
+         r'\figtitle{Paired differences with pointwise 95\% bootstrap intervals.} We average the retained tasks within each setting and then the available settings. The last three subsets are post hoc. QA includes FinQA, FinanceBench and HotpotQA. Component rows follow Table~\ref{tab:ablation_matched}.')
 
-    lines = [
-        r"\begin{table*}[t]",
-        r"\centering",
-        r"\scriptsize",
-        r"\renewcommand{\arraystretch}{0.90}",
-        r"\setlength{\tabcolsep}{2.0pt}",
-        r"\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lllrr@{}}",
-        r"\toprule",
-        r"Group & Matched Parent & Change Applied & $\Delta$Saved (pp) & $\Delta$Tok.\ (pp) \\",
-        r"\midrule",
-        f"Ranking & Agree scan & + Signed-Lex (signfix only: {f2(s_sf_ds, True)}) & {d_sl_s} & {d_sl_t} \\\\",
-        f" & Agree scan & + Clipped-Logit priority & {d_cl_s} & {d_cl_t} \\\\",
-        r"\midrule",
-        f"Relay & Clipped-Logit scan & + Gated-Relay (\\textbf{{Relay-Scan}}) & {d_gr_s} & {d_gr_t} \\\\",
-        r"\midrule",
-        f"Local Window & Tight-CLEAR (Std., $0.5b$) & $-$ Shared residual (split-half) & {d_sh_ds} & {d_sh_dt} \\\\",
-        f" & Tight-CLEAR (Std., $0.5b$) & $\\to$ CF-Grid (W1f, 0 conflicts) & {d_w1f_ds} & {d_w1f_dt} \\\\",
-        f" & CF-Grid (W1f, $0.5b$) & + Prop-Cap ($\\gamma_E{{=}}0.5$) & {d_pc_ds} & {d_pc_dt} \\\\",
-        f" & Relay-Scan + W1f + Prop-Cap & + Ghost pruning (all / Swap-S2) & {d_gp_s} & {d_gp_t} \\\\",
-        f" & \\quad \\textit{{on Swap-S2 alone}} & \\textit{{+ Ghost pruning (21 ghost policies)}} & \\textit{{{d_gp_s2_s}}} & \\textit{{{d_gp_s2_t}}} \\\\",
-        f" & + Ghost pruning (W1f) & $\\to$ Local-Consensus W1c (\\textbf{{CLEAR-Pro}}) & {d_w1c_s} & {d_w1c_t} \\\\",
-        f" & Relay-Scan (no window) & + Full local window (\\textbf{{CLEAR-Pro}}) & {d_pro_rel_s} & {d_pro_rel_t} \\\\",
-        r"\midrule",
-        f"Joint & Tight-CLEAR (Std.\ grid) & + Full-Joint (+87.9 extra calls) & {d_fj_ds} & {d_fj_dt} \\\\",
-        f" & Tight-CLEAR (Std.\ grid) & + Free-Joint (0 extra calls) & {d_frj_ds} & {d_frj_dt} \\\\",
-        f" & CLEAR-Pro w/o Joint & + Free-Joint (\\textbf{{CLEAR-Pro}}) & {d_pj_s} & {d_pj_t} \\\\",
-        r"\bottomrule",
-        r"\end{tabular*}",
-        r"\caption{\figtitle{Matched parent-to-component ablations (5-setting mean, 500 draws).} "
-        r"Each row changes one module relative to its exact parent on identical outputs and audits; brackets show paired 95\% bootstrap intervals. "
-        r"Single-factor decomposition of Signed-Lex confirms sign reversal alone accounts for the full gain over Agree scan (Table~\ref{tab:app_signed_lex_abl}).}",
-        r"\label{tab:ablation_matched}",
-        r"\end{table*}",
-    ]
-    write_tex(TAB_DIR / "ablation_matched.tex", "\n".join(lines))
+    lines = [row('Dataset','Pass 1','Pruned','Clipped','Net gain'),r'\midrule']
+    for t in (*TASKS,'All'):
+        lines.append(row(task_names.get(t,'Mean'), *(f2(float(cost[t][k])) for k in ['direct','skipped','clip']),signed(pair[t,pro,clip]['tok'])))
+    emit('app_sources','lrrrr',lines,
+         r'\figtitle{Sources of late-token savings.} The first two columns sum to Pro savings (\%). Subtracting Clipped savings gives the net gain (pp), up to rounding.',wide=False)
 
-
-def generate_table4_recovery_pruning(
-    prune_task: list[dict[str, str]],
-    prune_method: list[dict[str, str]],
-) -> None:
-    """Table 4: Recovery & exact call pruning by dataset (CLEAR-Pro) + 4-rule totals."""
-    lines = [
-        r"\begin{table}[t]",
-        r"\centering",
-        r"\scriptsize",
-        r"\renewcommand{\arraystretch}{0.90}",
-        r"\setlength{\tabcolsep}{1.4pt}",
-        r"\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrrrr@{}}",
-        r"\toprule",
-        r"Dataset / Scope & Pass~1 & Local & Joint & Pruned & Call & Act. \\",
-        r" & (/dr.) & (/dr.) & (tot.) & Calls & Mis. & Mis. \\",
-        r"\midrule",
-    ]
-    tot_pruned_pro = 0
-    tot_j_pro = 0
-    for r in prune_task:
-        pr = int(r["pruned_calls"])
-        jn = int(r["joint_total"])
-        tot_pruned_pro += pr
-        tot_j_pro += jn
-        lines.append(
-            f"{TASK_SHORT[r['task']]} & {float(r['pass1_per_draw']):.1f} & {float(r['local_rec_per_draw']):.1f} "
-            f"& {jn} & {fmt_int(pr)} & {r['call_mismatch']} & {r['action_mismatch']} \\\\"
-        )
-    pro_row = [r for r in prune_method if r["method"] == "CLEAR-Pro"][0]
-    pro_p1_mean = int(pro_row["pass1_releases"]) / float(500 * 5)
-    all_q = sum(int(r["queries"]) for r in prune_method)
-    all_p = sum(int(r["pruned_calls"]) for r in prune_method)
-    all_j = sum(int(r["joint_total"]) for r in prune_method)
-    all_cm = sum(int(r["call_mismatch"]) for r in prune_method)
-    all_am = sum(int(r["action_mismatch"]) for r in prune_method)
-    lines.extend([
-        r"\midrule",
-        f"\\textbf{{CLEAR-Pro (tot.)}} & {pro_p1_mean:.1f} & {float(pro_row['local_rec_per_setting_draw']):.1f} & {tot_j_pro} & \\textbf{{{fmt_int(tot_pruned_pro)}}} & \\textbf{{0}} & \\textbf{{0}} \\\\",
-        f"All 4 Local Rules & -- & -- & {all_j} & {fmt_int(all_p)} & {all_cm} & {all_am} \\\\",
-        r"\bottomrule",
-        r"\end{tabular*}",
-        r"\caption{\figtitle{Recovery counts and exact call-pruning replay (500 draws).} "
-        r"Pass~1 and Local report mean releases per setting and draw for CLEAR-Pro; Joint reports total shared-label recoveries across all draws. "
-        r"Pruned Calls counts queued late calls avoided via Proposition~\ref{prop:prune}. Across "
-        f"{fmt_int(all_q)} repeated unaudited decisions for all four local-window rules, both call-plan (Call Mis.) and pruned vs.\\ unpruned final-action (Act.\\ Mis.) mismatches are identically zero.}}",
-        r"\label{tab:recovery_pruning}",
-        r"\end{table}",
-    ])
-    write_tex(TAB_DIR / "recovery_pruning.tex", "\n".join(lines))
-
-
-def generate_table5_fin_sensitivity(fin_sens: list[dict[str, str]]) -> None:
-    """Table 5: Financial grading sensitivity relative to Clipped-Logit (and matched Relay-Scan)."""
-    by_pm = {(r["protocol"], r["method"]): r for r in fin_sens}
-    show_methods = ("CLEAR-Pro", "CLEAR-Bal", "CLEAR-Zero", "CLEAR-Eco", "Relay-Scan")
-    lines = [
-        r"\begin{table*}[t]",
-        r"\centering",
-        r"\scriptsize",
-        r"\renewcommand{\arraystretch}{0.90}",
-        r"\setlength{\tabcolsep}{2.2pt}",
-        r"\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrr@{}}",
-        r"\toprule",
-        r" & \multicolumn{3}{c}{$\Delta$Saved vs.\ Clipped-Logit [95\% CI] (pp)} & $\Delta$Tok.\ (pp) & $\Delta$Saved vs.\ Relay-Scan \\",
-        r"\cmidrule(lr){2-4}\cmidrule(lr){5-5}\cmidrule(lr){6-6}",
-        r"Method & Original & Numeric & Extended & (Orig.\ / Ext.) & (Orig.\ / Num.\ / Ext.) \\",
-        r"\midrule",
-    ]
-    for m in show_methods:
-        cells = []
-        for proto in ("original", "numeric", "extended"):
-            r = by_pm[(proto, m)]
-            cells.append(f"{f2(float(r['dSaved_vs_Clipped']), True)} [{f2(float(r['dSaved_vs_Clipped_lo']), True)}, {f2(float(r['dSaved_vs_Clipped_hi']), True)}]")
-        ro, rn, re_ = by_pm[("original", m)], by_pm[("numeric", m)], by_pm[("extended", m)]
-        tok_str = f"{f2(float(ro['dTok_vs_Clipped']), True)} / {f2(float(re_['dTok_vs_Clipped']), True)}"
-        if m == "Relay-Scan":
-            rel_str = "0.00 / 0.00 / 0.00"
-        else:
-            rel_str = f"{f2(float(ro['dSaved_vs_Relay']), True)} / {f2(float(rn['dSaved_vs_Relay']), True)} / {f2(float(re_['dSaved_vs_Relay']), True)}"
-        nm = f"\\textbf{{{DISPLAY[m]}}}" if m == "CLEAR-Pro" else DISPLAY[m]
-        lines.append(f"{nm} & " + " & ".join(cells) + f" & {tok_str} & {rel_str} \\\\")
-    lines.extend([
-        r"\bottomrule",
-        r"\end{tabular*}",
-        r"\caption{\figtitle{Sensitivity to financial reference normalization (5-setting mean, 500 draws).} "
-        r"All protocols reuse identical frozen predictions and audit draws. Differences are paired against the same Clipped-Logit scan baseline (left) and against the matched no-window Relay-Scan control (right). "
-        r"Reference parsing counts and protocol definitions appear in Appendix~\ref{app:finance-grading} and Table~\ref{tab:app_fin_protocols}.}",
-        r"\label{tab:fin_sensitivity}",
-        r"\end{table*}",
-    ])
-    write_tex(TAB_DIR / "fin_sensitivity.tex", "\n".join(lines))
+    lines = [row('Setting',r'$B$ (\%)',r'95\% interval'),r'\midrule']
+    for r in read_csv(V2_DIR/'hotpot_followup.csv'):
+        lines.append(row(r['setting'],f"{float(r['B']):.3f}",f"[{float(r['lower']):.3f}, {float(r['upper']):.3f}]"))
+    emit('app_hotpot','lrr',lines,
+         r'\figtitle{HotpotQA follow-up.} CLEAR-Pro on draws 501 through 20,500. We resample audit indices jointly across settings. The initial 500 draws stay in Table~\ref{tab:cert_checks}.',wide=False)
 
 
 def generate_appendix_tables(
@@ -913,22 +716,13 @@ def main() -> None:
     by_st_task = read_csv(V2_DIR / "main_by_setting_task.csv")
     by_ds = {(r["method"], r["task"]): r for r in read_csv(V2_DIR / "main_by_dataset.csv")}
     ci_map = {(r["scope"], r["method_a"], r["method_b"]): r for r in read_csv(V2_DIR / "ci_bootstrap.csv")}
-    cert_task = read_csv(V2_DIR / "certificate_by_task.csv")
-    prune_task = read_csv(V2_DIR / "recovery_pruning_by_task_pro.csv")
-    prune_method = read_csv(V2_DIR / "recovery_pruning_by_method.csv")
     fin_sens = read_csv(V2_DIR / "fin_sensitivity.csv")
-    safety = json.loads((V2_DIR / "safety_v2.json").read_text(encoding="utf-8"))
-    v3_abl = {r["method"]: r for r in read_csv(V3_DIR / "ablation_2027_500.csv")}
     slex_abl = {r["method"]: r for r in read_csv(V3_DIR / "signed_lex_ablation.csv")}
 
-    generate_table1_main_by_dataset(summary, by_ds)
-    generate_table2_cert_checks(cert_task, safety, v3_abl)
-    generate_table3_ablation_matched(summary, ci_map, v3_abl, slex_abl)
-    generate_table4_recovery_pruning(prune_task, prune_method)
-    generate_table5_fin_sensitivity(fin_sens)
+    generate_evidence_tables(summary, by_ds, fin_sens)
     generate_appendix_tables(summary, by_st_task, ci_map, fin_sens, slex_abl)
     generate_figures(summary, by_ds, fin_sens)
-    print("[ASSETS] All 5 core tables, 3 appendix tables, and 2 figures generated successfully!")
+    print("[ASSETS] Wrote the five main tables, appendix tables and two appendix figures.")
 
 
 if __name__ == "__main__":

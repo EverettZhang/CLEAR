@@ -1,14 +1,10 @@
-"""Full single-shot blind evaluation & certificate audit for upgraded CLEAR v2 (seed=2027).
+"""Frozen-output evaluation and certificate audit for CLEAR (seed=2027).
 
 Runs on DIR_SUFFIX_RE-fixed caches (`results/crc_fixed/{original,numeric,extended}/data/cascades`)
 using identical 500-draw seed=2027 audit streams and 2,000-rep paired bootstrap (seed=2027999).
 
-Outputs under `code/results/clear_v2/`:
-  1. main_by_task.csv, main_by_setting.csv, main_summary.csv, ci_bootstrap.csv
-  2. certificate_by_task.csv, safety_v2.json
-  3. ablation_matched.csv, ablation_by_task.csv
-  4. recovery_pruning_by_task.csv, recovery_pruning_by_method.csv
-  5. fin_sensitivity.csv, fin_sensitivity_by_task.csv
+Use --replay to recompute the routers from frozen predictions in results/clear_replay,
+leaving the original results intact. Historical controls still use Stage C records.
 """
 from __future__ import annotations
 
@@ -62,7 +58,8 @@ SAMPLE_STATS_DIR = CODE_DIR / "results" / "formula_search" / "sample_stats"
 STAGEC_DIR = CODE_DIR / "results" / "formula_search" / "stageC"
 STAGEC_CKPT = STAGEC_DIR / "ckpt"
 STAGEC_V3 = CODE_DIR / "results" / "formula_search" / "stageC_v3"
-OUT_DIR = CODE_DIR / "results" / "clear_v2"
+REPLAY = "--replay" in sys.argv
+OUT_DIR = CODE_DIR / "results" / ("clear_replay" if REPLAY else "clear_v2")
 
 SETTINGS: tuple[tuple[str, str], ...] = (
     ("Primary", "P0"),
@@ -166,7 +163,7 @@ def _eval_original_job(args: tuple[str, str, str]) -> dict[str, Any]:
     ckpt_dir.mkdir(parents=True, exist_ok=True)
     ckpt_json = ckpt_dir / f"orig__{pair}__{prompt}__{task}.json"
     ckpt_npz = ckpt_dir / f"orig__{pair}__{prompt}__{task}.npz"
-    if ckpt_json.exists() and ckpt_npz.exists():
+    if not REPLAY and ckpt_json.exists() and ckpt_npz.exists():
         meta_c = json.loads(ckpt_json.read_text(encoding="utf-8"))
         with np.load(ckpt_npz, allow_pickle=False) as d_c:
             meta_c["series"] = {k: d_c[k] for k in d_c.files}
@@ -219,6 +216,7 @@ def _eval_original_job(args: tuple[str, str, str]) -> dict[str, Any]:
         risk_arr = np.empty((DRAWS, 3), dtype=np.float64)
         over_arr = np.empty(DRAWS, dtype=np.float64)
         p1_arr = np.empty(DRAWS, dtype=np.float64)
+        p1_tok = np.zeros(DRAWS)
         l1_arr = np.empty(DRAWS, dtype=np.float64)
         j_arr = np.empty(DRAWS, dtype=np.float64)
 
@@ -238,6 +236,8 @@ def _eval_original_job(args: tuple[str, str, str]) -> dict[str, Any]:
             over_arr[draw] = 100.0 * float((risk > caps + 1e-12).any())
             p1_n = int(np.count_nonzero(dec.p1)) if dec.p1 is not None else 0
             p1_arr[draw] = 100.0 * p1_n / float(x.N)
+            if do_prune:
+                p1_tok[draw] = 100.0 * main_tok[dec.p1 > 0].sum() / tok_tot
             l1_n = int(dec.info.get("p3_rec", 0))
             j_n = int(dec.info.get("joint_rec", 0))
             l1_arr[draw] = l1_n
@@ -295,8 +295,7 @@ def _eval_original_job(args: tuple[str, str, str]) -> dict[str, Any]:
                     x_p = x.subset(perm)
                     m_p = margin[perm]
                     r_p = ClearPlusRouter(x_p, mname, sample_margin=m_p, spec=sp)
-                    # Note: tie keys depend on index order so check mean risk/saved invariance across 50 draws?
-                    # Actually tie keys are fixed by position, so exact check only if tie invariant; skip strict exact, verify LOO on permuted batch!
+                    # Recheck the certificate after permutation. Tie keys can change.
                     S_p = inv[S0]
                     dec_p = r_p.run(S_p, b)
                     vp = _verify_loo_independent(r_p, S_p, b, dec_p)
@@ -356,6 +355,10 @@ def _eval_original_job(args: tuple[str, str, str]) -> dict[str, Any]:
         series[f"{mname}__saved"] = saved_arr
         series[f"{mname}__tok"] = tok_arr
         series[f"{mname}__over"] = over_arr
+        if do_prune:
+            series[f"{mname}__pass1_tok"] = p1_tok
+        for j, coord in enumerate("EAB"):
+            series[f"{mname}__{coord}"] = risk_arr[:, j]
 
     res_obj = {
         "setting": st,
@@ -886,7 +889,7 @@ def main() -> int:
     (OUT_DIR / "safety_v2.json").write_text(json.dumps(safety_out, indent=2), encoding="utf-8")
 
     # Print crisp executive summary
-    print(f"\n=== CLEAR v2 BLIND EVALUATION COMPLETE ({time.perf_counter()-t0:.1f}s) ===", flush=True)
+    print(f"\n=== CLEAR v2 EVALUATION COMPLETE ({time.perf_counter()-t0:.1f}s) ===", flush=True)
     print(f"Safety: LOO dom={tot_dom}/{safety_out['loo_total_checks_all7']:,}, P1 rev={tot_p1r}, Bud={tot_bud}, "
           f"Prune call/act mismatch={tot_bad_call}/{tot_bad_act} across {safety_out['call_pruning_queries']:,} queries "
           f"(skipped {safety_out['call_pruning_skipped']:,}), LB={safety_tot['lb_pass']}/{safety_tot['lb_fail']}, "
