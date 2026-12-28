@@ -9,10 +9,10 @@ Direct lookup from canonical paper names (tables, figures, and prose) to `src.co
 | Paper Name | `route()` API Name | Stage-B/C ID | Core Mechanism & Parameters |
 | :--- | :--- | :--- | :--- |
 | **`Relay-Scan`** | `Scan-S5clip-GR` | `Scan_S5clip_GR` | Pure scan (no Pass-1 window); `s1_logodds` (`eta=1.0, lam+=0.8, lam-=0.2`, clip neg logit) + `Gated-Relay` (`M1, L1, Mr`) |
-| **`CLEAR-Pro`** | `CLEAR-Pro` | `Pro_sM_W1f_g0.5_s0` | `CF-Grid` (`W1f`, CA) + `Prop-Cap` (`gE=0.5, c=0, cap_g=0.50b, tP1=False`) + `s5_sM_clip` (`s_M` primary, `eta=2.0, lam+=0.8, lam-=0.2`) + `Gated-Relay` + `Free-Joint` |
-| **`CLEAR-Bal`** | `CLEAR-Pro-Bal` | `Pro_W1f_g0.75_s0` | `CF-Grid` (`W1f`, CA) + `Prop-Cap` (`gE=0.75, c=0, cap_g=0.50b, tP1=True`) + `s1_logodds` (`eta=1.0, lam+=0.8, lam-=0.2`) + `Gated-Relay` + `Free-Joint` |
-| **`CLEAR-Zero`** | `CLEAR-Zero` | `CLEAR_Zero_W4g1_tP1` | `CF-Grid` (`W1f`, CA) + `Prop-Cap` (`gE=1.0, c=0, cap_g=0.50b, tP1=True`) + `Signed-Lex` (`s5_signfix_lex`, **0** tunable weights) + `Gated-Relay` + `Free-Joint` |
-| **`CLEAR-Eco`** | `CLEAR-Eco` | `Eco_W1f_skew_0.75b` | `CF-Grid` (`W1f`) + `Skew-Filter` (`SymSkewGuard(z=2.0)`) + `Prop-Cap` (`gE=1.0, c=1.0, cap_g=0.75b, tP1=False`) + `s1_logodds` + `Gated-Relay` + `Free-Joint` |
+| **`CLEAR-Pro`** | `CLEAR-Pro` | `Pro_W1c_g0.5_gp` | `CF-Agree` (`W1c`) + `Prop-Cap` (`gE=0.5, c=0, cap_g=0.50b`) + `Ghost Pruning` + `s1_logodds` (`eta=1.0, lam+=0.8, lam-=0.2`, clip neg logit) + `Gated-Relay` + `Free-Joint` |
+| **`CLEAR-Bal`** | `CLEAR-Pro-Bal` | `Pro_W1c_g0.75_gp` | `CF-Agree` (`W1c`) + `Prop-Cap` (`gE=0.75, c=0, cap_g=0.50b`) + `Ghost Pruning` + `s1_logodds` + `Gated-Relay` + `Free-Joint` |
+| **`CLEAR-Zero`** | `CLEAR-Zero` | `CLEAR_Zero_W1c_g1_tP1_gp` | `CF-Agree` (`W1c`) + `Prop-Cap` (`gE=1.0, c=0, cap_g=0.50b, tP1=True`) + `Ghost Pruning` + `Signed-Lex` (`s5_signfix_lex`, **0** tunable weights) + `Gated-Relay` + `Free-Joint` |
+| **`CLEAR-Eco`** | `CLEAR-Eco` | `Eco_W1f_skew_0.75b_gp` | `CF-Grid` (`W1f`) + `Skew-Filter` (`SymSkewGuard(z=2.0)`) + `Prop-Cap` (`gE=1.0, c=1.0, cap_g=0.75b`) + `Ghost Pruning` + `s1_logodds` + `Gated-Relay` + `Free-Joint` |
 | `Signed-Lex scan` | `Scan-S5zero` | `Scan_S5zero` | Control: pure scan; `s5_signfix_lex` (**0** tunable weights), no Pass-3 recovery |
 | `Clipped-Logit scan` | `Scan-S5clip` | `Scan_S5clip` | Control: pure scan; `s1_logodds` (`eta=1.0, lam+=0.8, lam-=0.2`, clip neg logit), no Pass-3 recovery |
 | `Signed-Lex + Relay` | `Scan-S5zero-GR` | `Scan_S5zero_GR` | Control: pure scan; `s5_signfix_lex` (**0** tunable weights) + `Gated-Relay` (`M1, L1, Mr`) |

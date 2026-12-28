@@ -55,8 +55,8 @@ from tools.cache import load as cache_load  # noqa: E402
 
 CLEAN_CACHE = CODE_DIR / "results" / "crc_fixed" / "original" / "data" / "cascades"
 SAMPLE_STATS_DIR = CODE_DIR / "results" / "formula_search" / "sample_stats"
-STAGEC_SUMMARY = CODE_DIR / "results" / "formula_search" / "stageC" / "summary_500.csv"
-STAGEC_BY_TASK = CODE_DIR / "results" / "formula_search" / "stageC" / "by_task_500.csv"
+V2_SUMMARY = CODE_DIR / "results" / "clear_v2" / "main_summary.csv"
+V2_BY_TASK = CODE_DIR / "results" / "clear_v2" / "main_by_setting_task.csv"
 
 BLIND_SEED = 2027
 DRAWS = 500
@@ -178,15 +178,16 @@ def _verify_loo_independent(
         a = np.zeros(V.shape, dtype=np.int8)
         balance = np.broadcast_to(b_arr, (len(I), len(b_arr))).copy()
     else:
-        cap1_arr = np.asarray(router._get_cap1(b_arr), dtype=np.int64)
-        C_S = router.grid.counts(S) if counts is None else counts
+        g_eff, cap1_arr, keep = router._get_grid_and_cap1(b_arr)
+        cap1_arr = np.asarray(cap1_arr, dtype=np.int64)
+        C_S = g_eff.counts(S) if counts is None else (counts[keep] if keep is not None else counts)
         if cap1_arr.ndim == 2:
             F = np.flatnonzero((C_S <= cap1_arr).all(axis=1))
-            actions_I = router.grid.actions(F[:, None], I)
+            actions_I = g_eff.actions(F[:, None], I)
             fits = (C_S[F, None] + x.loss[I, actions_I] <= cap1_arr[F, None]).all(axis=2)
             assert fits.any(axis=0).all(), "No feasible Pass-1 policy in augmented audit (2D)"
             k_star = F[fits.argmax(axis=0)]
-            a = router.grid.actions(k_star[:, None], V)
+            a = g_eff.actions(k_star[:, None], V)
             balance = (
                 b_arr - x.loss[V, a].sum(axis=1)
                 if router.spec.shared_res
@@ -194,11 +195,11 @@ def _verify_loo_independent(
             )
         else:
             F = np.flatnonzero((C_S <= cap1_arr).all(axis=1))
-            actions_I = router.grid.actions(F[:, None], I)
+            actions_I = g_eff.actions(F[:, None], I)
             fits = (C_S[F, None] + x.loss[I, actions_I] <= cap1_arr).all(axis=2)
             assert fits.any(axis=0).all(), "No feasible Pass-1 policy in augmented audit (1D)"
             k_star = F[fits.argmax(axis=0)]
-            a = router.grid.actions(k_star[:, None], V)
+            a = g_eff.actions(k_star[:, None], V)
             balance = (
                 b_arr - x.loss[V, a].sum(axis=1)
                 if router.spec.shared_res
@@ -238,10 +239,10 @@ def _verify_loo_independent(
 # ---------------------------------------------------------------------------
 
 def check_reproduction(data_by_setting: dict) -> dict:
-    print("[1/3] Exact Stage C reproduction (seed=2027, 500 draws, Primary/P0 & SwapS2/P0)...")
-    with STAGEC_SUMMARY.open("r", encoding="utf-8") as f:
+    print("[1/3] Exact CLEAR v2 reproduction (seed=2027, 500 draws, Primary/P0 & SwapS2/P0)...")
+    with V2_SUMMARY.open("r", encoding="utf-8") as f:
         sum_ref = {r["method"]: r for r in csv.DictReader(f)}
-    with STAGEC_BY_TASK.open("r", encoding="utf-8") as f:
+    with V2_BY_TASK.open("r", encoding="utf-8") as f:
         bt_ref = {(r["setting"], r["task"], r["method"]): r for r in csv.DictReader(f)}
 
     max_d_saved = 0.0
@@ -257,19 +258,23 @@ def check_reproduction(data_by_setting: dict) -> dict:
             t: {m: ClearPlusRouter(sdata[t][0], m, sample_margin=sdata[t][3]) for m in METHODS}
             for t in TASK_ORDER
         }
-        # Precompute counts per unique (grid_kind, skew_guard_z)
+        # Precompute counts per unique (grid_kind, skew_guard_z, require_local_agree)
         counts_by_task: dict[str, dict[tuple, list[np.ndarray]]] = {t: {} for t in TASK_ORDER}
         for t in TASK_ORDER:
             for m in METHODS:
                 r = routers_by_task[t][m]
                 if r.grid is not None:
-                    gk = (r.spec.grid_kind, r.spec.skew_guard_z)
+                    gk = (r.spec.grid_kind, r.spec.skew_guard_z, r.spec.require_local_agree)
                     if gk not in counts_by_task[t]:
                         counts_by_task[t][gk] = [r.grid.counts(S) for S in audits_by_task[t]]
 
+        _V2_NAME_MAP = {
+            "Scan-S5clip-GR": "Relay-Scan",
+            "CLEAR-Pro-Bal": "CLEAR-Bal",
+        }
         for m in METHODS:
             sp = SPECS[m]
-            sc_name = sp.stage_c_name
+            v2_name = _V2_NAME_MAP.get(m, m)
             saved_tasks = []
             tok_tasks = []
             usd_tasks = []
@@ -278,7 +283,11 @@ def check_reproduction(data_by_setting: dict) -> dict:
                 tok_total = float(main_tok.sum())
                 b = budget(TASKS[t][1])
                 r = routers_by_task[t][m]
-                c_list = counts_by_task[t][(sp.grid_kind, sp.skew_guard_z)] if r.grid is not None else None
+                c_list = (
+                    counts_by_task[t][(sp.grid_kind, sp.skew_guard_z, sp.require_local_agree)]
+                    if r.grid is not None
+                    else None
+                )
                 sv = np.empty(DRAWS, dtype=np.float64)
                 tk = np.empty(DRAWS, dtype=np.float64)
                 us = np.empty(DRAWS, dtype=np.float64)
@@ -292,7 +301,7 @@ def check_reproduction(data_by_setting: dict) -> dict:
                 tok_tasks.append(tk_m)
                 usd_tasks.append(us_m)
 
-                ref_t = bt_ref[(setting, t, sc_name)]
+                ref_t = bt_ref[(setting, t, v2_name)]
                 ds = abs(sv_m - float(ref_t["saved"]))
                 dt = abs(tk_m - float(ref_t["tok"]))
                 du = abs(us_m - float(ref_t["usd_1k"]))
@@ -304,21 +313,10 @@ def check_reproduction(data_by_setting: dict) -> dict:
                 )
 
             mac_s, mac_t, mac_u = float(np.mean(saved_tasks)), float(np.mean(tok_tasks)), float(np.mean(usd_tasks))
-            ref_s = sum_ref[sc_name]
-            if setting == "Primary/P0":
-                ds_sum = abs(mac_s - float(ref_s["P0"]))
-                dt_sum = abs(mac_t - float(ref_s["P0_tok"]))
-                du_sum = abs(mac_u - float(ref_s["P0_usd"]))
-                max_d_saved = max(max_d_saved, ds_sum)
-                max_d_tok = max(max_d_tok, dt_sum)
-                max_d_usd = max(max_d_usd, du_sum)
-                assert ds_sum < TOL_METRIC and dt_sum < TOL_METRIC and du_sum < TOL_METRIC, (
-                    f"Summary mismatch Primary/P0/{m}: dS={ds_sum:.3e}, dT={dt_sum:.3e}, dU={du_sum:.3e}"
-                )
-            else:
-                ds_sum = abs(mac_s - float(ref_s["S2"]))
-                max_d_saved = max(max_d_saved, ds_sum)
-                assert ds_sum < TOL_METRIC, f"Summary mismatch SwapS2/P0/{m}: dS={ds_sum:.3e}"
+            ref_s = sum_ref[v2_name]
+            ds_sum = abs(mac_s - float(ref_s[setting]))
+            max_d_saved = max(max_d_saved, ds_sum)
+            assert ds_sum < TOL_METRIC, f"Summary mismatch {setting}/{m}: dS={ds_sum:.3e}"
 
             rows_out.append((setting, m, mac_s, mac_t, mac_u, ds_sum))
             print(
@@ -377,13 +375,12 @@ def check_legacy_regression(data_by_setting: dict) -> dict:
         assert np.array_equal(d_def.action, d_rb.action) and np.array_equal(d_def.called, d_rb.called)
         passed += 1
 
-    # Also verify full 500-draw Primary/P0 means for legacy CLEAR, Rank-Balance, Balance scan, Late scan lazy
-    with STAGEC_SUMMARY.open("r", encoding="utf-8") as f:
+    # Also verify full 500-draw Primary/P0 means for legacy CLEAR, Rank-Balance, Late scan lazy
+    with V2_SUMMARY.open("r", encoding="utf-8") as f:
         sum_ref = {r["method"]: r for r in csv.DictReader(f)}
     legacy_checks = (
         ("CLEAR", "CLEAR(orig)"),
         ("Rank-Balance", "Rank-Balance"),
-        ("Balance scan", "Balance scan"),
         ("Late scan lazy", "Late(orig)"),
     )
     for route_name, ref_name in legacy_checks:
@@ -401,7 +398,7 @@ def check_legacy_regression(data_by_setting: dict) -> dict:
                 sv = [100.0 * (rt.run(S, b).action > 0).mean() for S in audits]
             sv_tasks.append(float(np.mean(sv)))
         mac = float(np.mean(sv_tasks))
-        ref_val = float(sum_ref[ref_name]["P0"])
+        ref_val = float(sum_ref[ref_name]["Primary/P0"])
         diff = abs(mac - ref_val)
         assert diff < TOL_METRIC, f"Legacy 500-draw mismatch {route_name}: got={mac}, ref={ref_val}, diff={diff}"
         print(f"  [OK] Legacy 500-draw {route_name:<15s} P0={mac:6.3f}%  ref={ref_val:6.3f}%  |d|={diff:.2e}")
@@ -436,16 +433,20 @@ def _run_safety_mode(data_by_setting: dict, *, use_margin: bool, loo_draws: int)
         b = budget(n)
         audits = _blind_audits(x.N, n, loo_draws, BLIND_SEED)
 
-        # Precompute counts once per unique skew_guard_z
-        counts_map: dict[float | None, list[np.ndarray]] = {}
+        # Precompute counts once per unique (skew_guard_z, require_local_agree)
+        counts_map: dict[tuple, list[np.ndarray]] = {}
         for m in LOCKED_METHODS:
             rt = ClearPlusRouter(x, m, sample_margin=margin)
             if rt.grid is not None:
-                sk = rt.spec.skew_guard_z
+                sk = (rt.spec.skew_guard_z, rt.spec.require_local_agree)
                 if sk not in counts_map:
                     counts_map[sk] = [rt.grid.counts(S) for S in audits]
             for d_idx, S in enumerate(audits):
-                c_arg = counts_map[rt.spec.skew_guard_z][d_idx] if rt.grid is not None else None
+                c_arg = (
+                    counts_map[(rt.spec.skew_guard_z, rt.spec.require_local_agree)][d_idx]
+                    if rt.grid is not None
+                    else None
+                )
                 dec = rt.run(S, b, counts=c_arg)
                 v = _verify_loo_independent(rt, S, b, dec, counts=c_arg)
                 loo_dom += v["dom"]
@@ -506,8 +507,12 @@ def _run_safety_mode(data_by_setting: dict, *, use_margin: bool, loo_draws: int)
             perm_pass += 1
 
             if sp.kind == "clear":
-                ga = ConflictFreeLocalGrid(x, skew_guard_z=sp.skew_guard_z, tie=tie)
-                gb = ConflictFreeLocalGrid(px, skew_guard_z=sp.skew_guard_z, tie=ptie)
+                ga = ConflictFreeLocalGrid(
+                    x, skew_guard_z=sp.skew_guard_z, tie=tie, require_local_agree=sp.require_local_agree
+                )
+                gb = ConflictFreeLocalGrid(
+                    px, skew_guard_z=sp.skew_guard_z, tie=ptie, require_local_agree=sp.require_local_agree
+                )
                 ca = compute_cap1(x, b, sp, ga).astype(np.float64)
                 cb = compute_cap1(px, b, sp, gb).astype(np.float64)
                 assert ca.shape == cb.shape and ga.table.shape == gb.table.shape

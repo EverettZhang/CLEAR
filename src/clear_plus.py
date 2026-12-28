@@ -29,7 +29,9 @@ class ClearPlusSpec:
     lam_neg: float = 0.2
     clip_neg_logit: bool = True
     margin_tie: bool = True
-    grid_kind: str = "none"  # "none" or "W1f"
+    grid_kind: str = "none"  # "none", "W1f", or "W1c" (local-consensus)
+    require_local_agree: bool = False
+    prune_ghost: bool = False
     tight: bool = True
     skew_guard_z: float | None = None
     cap_global_mode: str = "0.50b"  # "0.50b" or "0.75b"
@@ -64,16 +66,18 @@ _SPECS_LIST: tuple[ClearPlusSpec, ...] = (
     ),
     ClearPlusSpec(
         name="CLEAR-Pro",
-        stage_c_name="Pro_sM_W1f_g0.5_s0",
+        stage_c_name="Pro_W1c_g0.5_gp",
         kind="clear",
-        order_kind="s5_sM_clip",
+        order_kind="s1_logodds",
         alpha=0.5,
-        eta=2.0,
+        eta=1.0,
         lam_pos=0.8,
         lam_neg=0.2,
         clip_neg_logit=True,
         margin_tie=True,
-        grid_kind="W1f",
+        grid_kind="W1c",
+        require_local_agree=True,
+        prune_ghost=True,
         tight=True,
         skew_guard_z=None,
         cap_global_mode="0.50b",
@@ -86,7 +90,7 @@ _SPECS_LIST: tuple[ClearPlusSpec, ...] = (
     ),
     ClearPlusSpec(
         name="CLEAR-Pro-Bal",
-        stage_c_name="Pro_W1f_g0.75_s0",
+        stage_c_name="Pro_W1c_g0.75_gp",
         kind="clear",
         order_kind="s1_logodds",
         alpha=0.5,
@@ -95,20 +99,22 @@ _SPECS_LIST: tuple[ClearPlusSpec, ...] = (
         lam_neg=0.2,
         clip_neg_logit=True,
         margin_tie=True,
-        grid_kind="W1f",
+        grid_kind="W1c",
+        require_local_agree=True,
+        prune_ghost=True,
         tight=True,
         skew_guard_z=None,
         cap_global_mode="0.50b",
         gamma_E=0.75,
         c_slack=0.0,
-        tP1=True,
+        tP1=False,
         shared_res=True,
         gr_passes=_GR_M1_L1_MR,
         joint_mode="free",
     ),
     ClearPlusSpec(
         name="CLEAR-Zero",
-        stage_c_name="CLEAR_Zero_W4g1_tP1",
+        stage_c_name="CLEAR_Zero_W1c_g1_tP1_gp",
         kind="clear",
         order_kind="s5_signfix_lex",
         alpha=0.5,
@@ -117,7 +123,9 @@ _SPECS_LIST: tuple[ClearPlusSpec, ...] = (
         lam_neg=0.2,
         clip_neg_logit=False,
         margin_tie=True,
-        grid_kind="W1f",
+        grid_kind="W1c",
+        require_local_agree=True,
+        prune_ghost=True,
         tight=True,
         skew_guard_z=None,
         cap_global_mode="0.50b",
@@ -130,7 +138,7 @@ _SPECS_LIST: tuple[ClearPlusSpec, ...] = (
     ),
     ClearPlusSpec(
         name="CLEAR-Eco",
-        stage_c_name="Eco_W1f_skew_0.75b",
+        stage_c_name="Eco_W1f_skew_0.75b_gp",
         kind="clear",
         order_kind="s1_logodds",
         alpha=0.5,
@@ -140,6 +148,8 @@ _SPECS_LIST: tuple[ClearPlusSpec, ...] = (
         clip_neg_logit=True,
         margin_tie=True,
         grid_kind="W1f",
+        require_local_agree=False,
+        prune_ghost=True,
         tight=True,
         skew_guard_z=2.0,
         cap_global_mode="0.75b",
@@ -329,19 +339,21 @@ def _structural_conflict_count(grid: Grid) -> int:
 # ---------------------------------------------------------------------------
 
 class ConflictFreeLocalGrid(Grid):
-    """Conflict-free local-only Pass-1 grid (W1f) with optional SymSkewGuard."""
+    """Conflict-free local-only Pass-1 grid (W1f / W1c) with optional SymSkewGuard."""
 
     def __init__(
         self,
         x: Batch,
         *,
+        require_local_agree: bool = False,
         skew_guard_z: float | None = None,
         tie: np.ndarray | None = None,
     ):
         self.x = x
         self.keys = x.equivalence("sound")
         self.tables = None
-        self.grid_kind = "W1f"
+        self.grid_kind = "W1c" if require_local_agree else "W1f"
+        self.require_local_agree = require_local_agree
         self.skew_guard_z = skew_guard_z
         tie_arr = tie_keys(x.N) if tie is None else tie
 
@@ -360,7 +372,7 @@ class ConflictFreeLocalGrid(Grid):
         if x.M == 3:
             local_agree = self.keys[:, 1] == self.keys[:, 2]
             elig0 = _base_elig(0) & local_agree
-            elig1 = _base_elig(1)
+            elig1 = (_base_elig(1) & local_agree) if require_local_agree else _base_elig(1)
             conflict_both = elig0 & elig1 & (~local_agree)
             elig0 = elig0 & (~conflict_both)
             eligs = (elig0, elig1)
@@ -412,6 +424,48 @@ def _cap_global_vec(b: np.ndarray, mode: str) -> np.ndarray:
     if mode == "0.75b":
         return np.floor(0.75 * b.astype(np.float64) + 1e-12).astype(np.int64)
     raise ValueError(f"Unknown cap_global_mode: {mode}")
+
+
+def prune_nonclosing_policies(
+    grid: ConflictFreeLocalGrid,
+    cap1: np.ndarray,
+    x: Batch,
+    maxima: np.ndarray | None = None,
+) -> tuple[ConflictFreeLocalGrid, np.ndarray, np.ndarray]:
+    """Audit- and label-independent pruning of non-closing Pass-1 ("ghost") policies.
+
+    A non-empty policy k whose local cap cap1[k] cannot cover the worst-case
+    observable loss of any item it releases can never close a window (Eq. 4),
+    yet can still enter F(S) and lock Pass-2 prefixes. Removing such policies
+    prior to observing S satisfies Assumption A3 and preserves Theorem 1.
+    """
+    from copy import copy as _copy
+
+    cap_arr = np.asarray(cap1, dtype=np.int64)
+    is_2d = cap_arr.ndim == 2
+    K = len(grid.table)
+    keep = np.zeros(K, dtype=bool)
+    keep[-1] = True  # always preserve all-review closer
+    for k in range(K - 1):
+        a = grid.table[k]
+        nz = np.flatnonzero(a > 0)
+        if len(nz) == 0:
+            continue
+        ck = cap_arr[k] if is_2d else cap_arr
+        if ck[0] < 1:
+            continue
+        need = x.g[nz] if maxima is None else maxima[nz, a[nz]]
+        if (need <= ck).all(axis=1).any():
+            keep[k] = True
+    if keep.all():
+        return grid, cap_arr, keep
+    g2 = _copy(grid)
+    g2.table = grid.table[keep]
+    g2.t = np.arange(len(g2.table))
+    g2.u = np.full(len(g2.table), np.inf)
+    g2.tracks = len(g2.table)
+    cap2 = cap_arr[keep] if is_2d else cap_arr
+    return g2, cap2, keep
 
 
 def compute_cap1(
@@ -903,12 +957,18 @@ class ClearPlusRouter:
         x: Batch,
         method: str = "CLEAR-Pro",
         sample_margin: np.ndarray | None = None,
+        *,
+        spec: ClearPlusSpec | None = None,
     ):
-        if method not in SPECS:
-            raise ValueError(f"Unknown CLEAR+ method: {method!r}. Expected one of {METHODS}")
+        if spec is None:
+            if method not in SPECS:
+                raise ValueError(f"Unknown CLEAR+ method: {method!r}. Expected one of {METHODS}")
+            self.spec = SPECS[method]
+            self.method = method
+        else:
+            self.spec = spec
+            self.method = spec.name
         self.x = x
-        self.method = method
-        self.spec = SPECS[method]
         self.margin = _validate_margin(x, sample_margin)
         self.tie = tie_keys(x.N)
 
@@ -926,7 +986,12 @@ class ClearPlusRouter:
         self.joint_tables: np.ndarray | None = None
         self.maxima: np.ndarray | None = None
         if self.spec.kind == "clear":
-            self.grid = ConflictFreeLocalGrid(x, skew_guard_z=self.spec.skew_guard_z, tie=self.tie)
+            self.grid = ConflictFreeLocalGrid(
+                x,
+                require_local_agree=self.spec.require_local_agree,
+                skew_guard_z=self.spec.skew_guard_z,
+                tie=self.tie,
+            )
             if (self.spec.tight or self.spec.joint_mode != "none") and x.task in JOINT_TASKS:
                 self.joint_tables = self.grid.joint_tables()
                 self.maxima = self.joint_tables.max(axis=0)
@@ -945,14 +1010,26 @@ class ClearPlusRouter:
                 self.margin,
             )
 
-        self._cap1_cache: dict[tuple[int, ...], np.ndarray] = {}
+        self._cap1_cache: dict[tuple[int, ...], tuple[ConflictFreeLocalGrid | None, np.ndarray, np.ndarray | None]] = {}
 
-    def _get_cap1(self, b: np.ndarray) -> np.ndarray:
+    def _get_grid_and_cap1(
+        self, b: np.ndarray
+    ) -> tuple[ConflictFreeLocalGrid | None, np.ndarray, np.ndarray | None]:
         b_arr = np.asarray(b, dtype=np.int64)
         key = tuple(int(v) for v in b_arr.tolist())
         if key not in self._cap1_cache:
-            self._cap1_cache[key] = compute_cap1(self.x, b_arr, self.spec, self.grid)
+            cap1 = compute_cap1(self.x, b_arr, self.spec, self.grid)
+            if self.spec.prune_ghost and self.grid is not None:
+                eff_max = self.maxima if (self.spec.tight and self.x.task in JOINT_TASKS) else None
+                g_eff, cap_eff, keep = prune_nonclosing_policies(self.grid, cap1, self.x, eff_max)
+                self._cap1_cache[key] = (g_eff, cap_eff, keep)
+            else:
+                self._cap1_cache[key] = (self.grid, cap1, None)
         return self._cap1_cache[key]
+
+    def _get_cap1(self, b: np.ndarray) -> np.ndarray:
+        _, cap_eff, _ = self._get_grid_and_cap1(b)
+        return cap_eff
 
     def run(
         self,
@@ -963,20 +1040,24 @@ class ClearPlusRouter:
     ) -> Decision:
         b_arr = budget(len(S), CAPS) if b is None else np.asarray(b, dtype=np.int64)
         if self.gr_passes_cfg is not None:
-            cap1 = self._get_cap1(b_arr) if self.grid is not None else None
+            if self.grid is not None:
+                g_eff, cap1, keep = self._get_grid_and_cap1(b_arr)
+                c_eff = counts[keep] if (counts is not None and keep is not None) else counts
+            else:
+                g_eff, cap1, c_eff = None, None, counts
             return _run_gated_relay(
                 self.x,
                 S,
                 b_arr,
                 self.gr_passes_cfg,
-                grid=self.grid,
+                grid=g_eff,
                 cap1=cap1,
                 tight=self.spec.tight,
                 shared_res=self.spec.shared_res,
                 maxima=self.maxima,
                 joint_tables=self.joint_tables,
                 joint_mode=self.spec.joint_mode,
-                counts=counts,
+                counts=c_eff,
             )
         return _run_order_scan(
             self.x,
