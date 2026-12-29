@@ -1,103 +1,104 @@
 # CLEAR
 
-多风险级联路由。默认用 Qwen3.5-4B → Qwen3.5-27B → GPT-6.1-Terra（xhigh）。五个任务共 4,169 条。主实验固定种子 2026，每个任务做 200 轮无放回审计，E/A/B 风险上限分别为 10%、3%、3%。
+CLEAR 用一次随机抽查决定哪些答案可以自动发布、哪些转交人工，以及哪些题还需要调用末级模型。仓库包含已复核的模型回答、逐轮记录和论文表格。**所有正式实验都从 [run.py](run.py) 运行，使用 CPU，不需要 API 密钥。**
 
-**三阶段默认使用 Rank-Balance。** `src.core.route(x, S)` 在两阶段仍用 CLEAR。显式传 `method="CLEAR-Rank"` 可复现原排名规则，`method="Gate-Balance"` 使用备选扫描。`Balance scan` 只去掉 Rank-Balance 的局部窗口，`Ranked scan` 对应 CLEAR-Rank。
+[总体与分任务结果](results/paper/summary.csv) · [逐设置结果](results/paper/by_setting.csv) · [复核回答索引](artifacts/reviewed/index.csv)
 
-从本仓库的归档回答复跑论文对照，无需 API 或 GPU。
+## 快速复算
 
-```bash
-python scripts/rebuild_crc.py
-python scripts/thresholds.py --paper
-```
+以下命令在本仓库根目录执行，即能看到 `run.py` 的目录。本地项目从 `clear/` 进入时先执行 `cd code`。已在 Python 3.11 下验证，[requirements.txt](requirements.txt) 固定了复算用的三个依赖版本。
 
-结果在 `results/crc_fixed/original/paper_P0_200/`。`--paper` 单独保存同排序比较，省略该参数可复跑原 18 个方法的筛选。完整主表、消融、逐题核验和论文生成命令见 [CRC_RESULTS.md](CRC_RESULTS.md)。`artifacts/` 和 `RECOVERY.md` 中的旧评分结果只供追溯。
-
-- `src/` 放路由算法、14 个比较方法和评分规则。
-- `tools/` 放 vLLM、OpenAI 兼容 API、提示词和 JSONL 缓存。
-- `scripts/` 放数据准备、推理、实验、出表、绘图和人工复核脚本。
-- [实验结果与复现说明](artifacts/README.md) 包含 P0、P1、P2 的原始问答、逐次采样、运行日志和离线结果。[提示词对比表](artifacts/results/prompt_sensitivity.csv) 汇总各任务 200 轮审核节省率。
-- [缓存回放](RECOVERY.md) 记录 Late scan lazy、CLEAR-Recover 和 CLEAR-Rank 的分任务结果与配对比较。
-
-## 先跑 CPU 示例
-
-在仓库根目录执行，推荐 Python 3.11。合成实验不需要下载模型或设置密钥。
+新环境先安装依赖。已有 `.venv` 时可直接使用环境中的 Python。
 
 ```bash
 python -m pip install -r requirements.txt
-python scripts/generate_tables.py --power
-python scripts/run_experiments.py --suites synthetic --draws 2 --out results/overlap
-python scripts/generate_tables.py --runs results/overlap
 ```
 
-预算和功效见 `results/budgets.csv`、`results/power.csv`。重叠扫描、留一对照和逐任务明细分别见 `results/overlap/results/tables/` 下的 `app_kappa.csv`、`headroom.csv` 和 `per_task.csv`。
+| 想做什么 | 命令 | 读写范围 |
+| --- | --- | --- |
+| 从已保存的逐轮数据重新出表 | `python run.py summarize` | 读取 `results/paper/draws/`，更新 6 张 CSV |
+| 快速检查运行环境 | `python run.py smoke` | 81 个任务各跑前 2 轮，退出时清理临时结果 |
+| 从复核回答完整复算 | `python run.py replay --workers 6` | 每组 500 轮，更新逐轮数据和 6 张 CSV |
+| 从原始调用恢复复核回答 | `python run.py rebuild` | 读取 `artifacts/qa/` 和 `artifacts/grading/`，更新 `artifacts/reviewed/`，不重复请求模型 |
 
-## 主实验
+**更新论文实验 MD** 时，在 `summarize` 或 `replay` 后加 `--md`。项目中的 `paper/` 和 `code/` 并列，Windows 下可直接运行以下命令。
 
-在 GPU 环境另装 `python -m pip install vllm`。API 使用 Chat Completions，从环境变量 `OPENAI_API_KEY` 和可选的 `OPENAI_BASE_URL` 读取配置。分类只要求返回指定 JSON 标签，无需 `logprobs`。
-
-```bash
-python scripts/prepare_data.py
-python scripts/build_cache.py qwen
-python scripts/build_cache.py qwen27
-python scripts/build_cache.py terra
-python scripts/build_cache.py freeze
-python scripts/run_experiments.py --suites main diagnostics ablation finance --workers 4 --out results/main
-python scripts/generate_tables.py --runs results/main --out results/summary
+```powershell
+.\.venv\Scripts\python.exe -X utf8 run.py summarize --md ../paper/EXPERIMENT_RESULTS.md
 ```
 
-在 `results/summary/index.csv` 查表。`tables/main_exp.csv` 包含原有 19 行和 Rank-Balance、CLEAR-Rank、Balance scan、Gate-Balance。正文主表选取其中 21 行，其余两行见按需调用比较。单任务可给准备、推理、合并和实验都加 `--tasks AGNews`，结果看 `tables/per_task.csv`。跨版本修改路由或统计后请用新的 `--out` 目录，避免续用旧轮次。
+独立克隆代码仓库时，可用 `--md EXPERIMENT_RESULTS.md` 写入当前目录。`--md` 会覆盖指定的 Markdown 文件。变更复核规则后依次运行 `rebuild` 和 `replay`，只改变汇总或文字时运行 `summarize`。
 
-- 本地权重用 `--qwen /path/to/weights` 或 `--qwen27 /path/to/weights`，服务端模型名用 `--terra MODEL`。合并时传相同参数。已部署的 Qwen 可用 `--backend api`。
-- vLLM 的 `--tp` 默认 1，上下文默认由模型配置决定，`--context` 可覆盖（HPC 用 `8192`）。关闭思考模式，金融、HotpotQA 和分类的生成上限依次为 1024、256 和 32 个 token。API 默认 `--workers 8 --max-tokens 16384`。
-- 五项任务每题每个模型均生成 1 个温度 0 的主回答和 5 个温度 0.7 的样本。置信度为与主回答一致的样本数除以 5。分类比较解析后的类别，HotpotQA 比较规范化文本，金融问答沿用数值容差。无法解析或截断的主回答保留为空预测，置信度为 0，按错计。分类缓存及分片文件带 `__agree5` 后缀。
-- 推理可重跑原命令续传。保留 `data/l1_cache/*.parts.jsonl`，冻结和按需路由均从原始分片重算预测、置信度和损失。每个 ID 和 part 取最后一次响应。合并按原始行序写入 `data/cascades/`。
-- CPU 每轮写入 `<out>/checkpoints/`。同一数据、规则和配置可先跑 `--draws 2`，再改为 `--draws 200 --resume`。换数据或规则时使用新目录，同一路径下的数据修改不会被自动识别。
-- 更换数据、同名权重、端点或解码设置时，给准备和推理脚本指定新 `--root`，实验用 `--data-dir <root>/data/cascades` 和新 `--out`。每个缓存文件同时只用一个写入进程。
+## 结果怎么看
 
-## 按需调用末段
+| 方法 | 发布准确率 | F1 | 人工复核节省 | 末级 token 节省 | 美元 / 千题 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CLEAR | 88.79% | 89.06% | 57.38% | 43.71% | 16.743 |
+| CLEAR-Balance | 90.59% | 90.82% | 67.89% | 36.42% | 18.840 |
+| CLEAR-Pro | 89.78% | 89.80% | 60.81% | 60.24% | 11.920 |
 
-备好 qwen、qwen27 后，下面这条命令只跑首轮审计，按需请求末段。输出在 `results/`，包含逐条审计标记、末段调用、动作和答案。
+上表取自 `summary.csv` 的 `Overall` 行。准确率和 F1 仅统计已发布答案。Rev. 以整批题为分母，Tok. 以每题都调用末级模型的主答 token 为分母。美元费用包含末级主答和 5 次辅助采样，按[冻结单价](artifacts/grading/prices.json)计算。未发布任何答案时，质量记 `NA`。
 
-```bash
-python scripts/build_cache.py terra --tasks AGNews --route Rank-Balance
-```
+| 论文位置 | 文件 | 内容 |
+| --- | --- | --- |
+| RQ1 表 1、表 2 | [summary.csv](results/paper/summary.csv) 和 [by_setting.csv](results/paper/by_setting.csv) | 质量、节省、费用、三项剩余风险和单轮超标率 |
+| RQ2 图 3 | [paired.csv](results/paper/paired.csv) | 完整方法减去对照的百分点差和配对 95% 区间 |
+| RQ3 图 4 | [pruning.csv](results/paper/pruning.csv) 和 [tradeoff.csv](results/paper/tradeoff.csv) | 剪枝动作核对、调用数、τ 与队列实际保留率 |
+| RQ4 图 5 | [sensitivity.csv](results/paper/sensitivity.csv) | 抽查规模、风险目标、邻居数、长度偏好和金融判分 |
 
-`--route` 也支持 CLEAR-Rank、Rank-Balance、Gate-Balance 等三阶段策略，均需备好 qwen 和 qwen27。原有 CLEAR-1、Tight、CLEAR+Joint、CLEAR-Phased、CLEAR-CB、CLEAR-Q 仍可用。Tight 和 CLEAR+Joint 支持 FinQA、FinanceBench、SST-2、AGNews。HotpotQA 在汇总时沿用 CLEAR。后三种分阶段方法只需预先缓存 qwen。CLEAR 可加 `--drop-middle` 跑两阶段对照。去掉 `--route` 可补齐多轮实验需要的全量回答。
+E、A、B 的分母为全部未抽查题，人工处理计零损失。目标分别为 10%、3%、3%。`Any` 统计至少一项超标的轮次占比。HotpotQA 有两组 500 轮的 B 均值略高于目标，分别为 S2 的 CLEAR-Pro 3.006% 和 P1 的 CLEAR-Balance 3.014%。
 
-## 金融任务
+## 实验设置和复核数据
 
-`finance` 使用原始缓存和 `data/l0_datasets/` 的问题文本。单独运行时可指定 `--l0`。Matched scan 固定末段提案、0.05 一致性奖励和随机同分顺序。Envelope CRC 先对每道审计题取策略后缀中的逐维最大损失，再求和并加一。对照还包括同分顺序相同的信用检查和保留整数余量的预算分配。
+五个任务共 4,169 题。FinQA、FinanceBench、HotpotQA、SST-2、AG News 的抽查量依次为 114、38、100、87、100。每个组合重置种子 2027，生成 500 个排列，所有方法复用同一抽查。排序破同分用种子 2026。配对区间按轮次联合重采样 2,000 次，种子 2027999。
 
-```bash
-python scripts/run_experiments.py --suites finance --tasks FinQA FinanceBench --out results/finance
-python scripts/generate_tables.py --runs results/finance
-```
+| 设置 | 模型和提示 |
+| --- | --- |
+| P0 | Qwen3.5-4B → Qwen3.5-27B → gpt-6.1-terra（xhigh），原提示 |
+| S1 | P0 的末级换为 DeepSeek-V4.1-Flash |
+| S2 | P0 去掉中间级 |
+| P1 | 与 P0 相同的模型，改写提示 |
+| P2 | 与 P0 相同的模型，增加两个训练示例，缺 FinanceBench |
 
-`results/finance/results/tables/` 下的 `finance-controls.csv`、`matched-ablation.csv`、`finance-reversals.csv` 和 `format.csv` 分别对应金融对照、匹配消融、阈值反转和参考格式。反转表同时给出原掩码和附加整词 `percentage`、`percentages` 的结果。固定覆盖率要求同一条路径的连续无新增释放区间同时出现正负变化。
+24 个任务与设置组合共享 [47 份复核缓存](artifacts/reviewed/)。文件名为 `{提示}__{任务}__{角色}.jsonl`。`qwen`、`qwen27`、`terra`、`swap` 分别指 4B、27B、Terra 和 DeepSeek。41,240 个主答位置中，32,128 个判对，4 个缺失位置按错误、零置信度和零记录 token 保留。
 
-如已有两名读者在看模型答案前确认的 FinanceBench 标量，给上述离线实验命令加 `--numeric-gold normalized.json` 并换新输出目录。文件形如 `{"FinanceBench":{"样本ID":"2.73%"}}`，只列可从文字转为单个数值的参考答案。保持原始缓存、审计序列和 A 不变，重新计算 E、B。没有该文件时归一化行保留 TBD。
+- `pred` 和 `samples` 分别是解析后的主答和五个辅助回答。`votes` 为同意主答的票数，`margin` 为前两名辅助票的份额差。
+- `reference`、`correct`、`E/A/B` 保存复核参考、正确标记和三项损失。`mask_A/mask_B` 来自输入，`missing` 标注缺失。主答用量为 `tok_in`、`tok_out`，采样合计为 `sampling_in`、`sampling_out`。
+- [原始调用](artifacts/qa/) 按 `(id, part)` 取末次响应。主答和辅助回答共用[解析器](src/answer_parser.py)。[复核规则](artifacts/grading/) 源于查看 P0 回答后的核对，统一用于五种设置。HotpotQA 别名仅用于判分。`original`、`numeric`、`extended` 只用于金融判分敏感性分析。
+- `artifacts/qa/inputs.tar.gz` 保存题目和参考答案。`P0.tar.gz`、`P1.tar.gz`、`P2.tar.gz` 保存原始调用分片和失败记录。`judges.tar.gz` 保存 950 对回答的独立双评与仲裁记录。`rebuild` 使用冻结的逐题规则，无需重新调用评审模型。
 
-## 其他实验
+## 代码结构
 
-```bash
-python scripts/build_cache.py swap
-python scripts/build_cache.py freeze --pairs Primary SwapS1 SwapS2
-python scripts/run_experiments.py --suites all --workers 4 --out results/full
-python scripts/generate_tables.py --runs results/full --out results/summary_full
-python scripts/plot.py results/summary_full/figures
-```
+| 文件 | 职责 |
+| --- | --- |
+| [src/answers.py](src/answers.py) | 重建复核缓存，按任务和设置装配回答、票差和费用 |
+| [src/core.py](src/core.py) | CLEAR 的阈值网格、窗口、预算、恢复扫描和按需调用 |
+| [src/local.py](src/local.py) | Local-first 的 L0、M1、L1、Mr 四道门。Balance 仅改变 L0 的准入要求 |
+| [src/scheduler.py](src/scheduler.py) | Pro 在 Local-first 队列上按预测收益与成本之比排序，默认 τ 为 0.90 |
+| [src/baselines.py](src/baselines.py) | 论文的 12 个基线 |
+| [src/replay.py](src/replay.py) | 生成配对抽查，执行主实验、消融、对照和敏感性分析 |
+| [src/report.py](src/report.py) | 计算加权结果和配对区间，输出 CSV 和 Markdown |
 
-- SwapS1 将末段换为 `deepseek-v4.1-flash`，使用 `DEEPSEEK_API_KEY` 和可选的 `DEEPSEEK_BASE_URL`。SwapS2 去掉 27B。缺少可选模型或提示词缓存时，`all` 会打印跳过项。绘图脚本将完整的图组保存为 PDF 和 PNG。
-- P1、P2 分别给 qwen、qwen27、terra、freeze 加 `--prompt P1` 或 `--prompt P2`。P2 先运行 `python scripts/prepare_data.py --p2 --examples demos`。FinanceBench 的 150 条全部用于评估，需另备 `demos/FinanceBench.jsonl`，每行含 `id, split, input, output_1, output_2`，其中 `split` 为 `train`。
-- 合并时用 `--prices prices.json` 指定每百万 token 费用，格式示例为 `{"terra":{"in":1,"out":2}}`。没有提供价格时，费用列显示 TBD。
-- 人工复核用 `python scripts/human_audit.py export --out results/blind`。两人独立填写各自 CSV 中的 E1、E2、A1、A2、B1、B2、e。金融题另记录分子、分母、单位和期间错误，分开标记是否展示运算及运算是否正确。用 `python scripts/human_audit.py score --key results/blind/private_key.json --a A.csv --b B.csv --out results/blind` 计算七项判断的加权 κ 和 AC1。可加 `--adjudicated final.csv` 估计自动评分误差。
+`tools/` 提供缓存读写、提示词和模型调用。`scripts/` 与 `hpc/` 用于准备题集、采集原始回答和标注，不参与离线复算。重新采集会用到额外的 `datasets`、`rank-bm25`、`openai` 或 `vllm`，具体取决于任务和后端。
 
-## 实验口径
+## 对照和统计口径
 
-- FinanceBench 审计 38 条，其余四组取 10% 向下取整。Rank-Balance 和 CLEAR-Rank 最多取 13×9 个本地前缀组合，末段只参与剩余预算扫描。原 CLEAR 早、中段各取 12、8 个经验分位数，末段取 8 个均匀阈值。各轴加无穷并去重，网格上限为 13×9×9。压力实验取 7×5×5 和 17×13×13。两阶段对照和合成实验沿用 16×22。
-- 每个任务用 `default_rng(2026)` 连续生成 200 次排列，取前 n 个索引并保留顺序。27B 和 API 共用完整上下文与后段评分。奖励、双路基线、人工盲审和 Phased 比较早、末两路。Reserve 只保留 A/B 预算。分阶段方法默认置信度下限 0.80，分位数 0.70，目标错误率 0.15，CB 和 Q 初始信用分别为 1.00 和 1.70。
-- Tight 只在 CLEAR 未释放的题上收紧第一轮停止条件。Joint 仅再处理剩余题。金融任务按同一参考值枚举闭区间端点与区间之间的损失组合，包含全部错误的情形。分类任务枚举所有标签。`equiv` 只表示早末段排序奖励，第一轮等价关系由预测和可见的计算过程状态另算。
-- Equal-split CRC 用前半审计选择首个经验可行策略，按所选路线置信度降序排列，用后半审计和加一预算校准固定前缀。排序方式为实现选择。
-- 金融问答按数值评分。无法解析的参考答案列在 `data/l0_datasets/*.non_scalar.json`，保留原行并计 E=1。主实验使用原始参考。
-- Saved、E/A/B、Released_EAB 的分母依次为全批次、未审计数、已释放数。Over 为单轮超限率，Ov. 为平均风险超限的任务数。Saved20、Over20 使用 20% 审计。Skip2、SkipLate 分别统计跳过第二阶段和末段的比例。主推断按审计轮次做 10,000 次配对 bootstrap，跨任务复用轮次索引。主比较、换模型、消融、金融对照分别按 6、4、10、4 项做 Holm 校正。`ItemCI` 只用于描述题间差异。
+表中名称对应仓库的单次抽查对照。部分对照改用了共同的回答和分数，比较范围限于下列实现。
+
+| 表内名称 | [baselines.py](src/baselines.py) 中的规则 |
+| --- | --- |
+| Small model only / Final model only | 在所有未抽查题发布首级或末级答案。S2 的末级为第 2 路。Small 不调用末级。 |
+| Confidence cascade | FrugalGPT 对照，在 16 × 16 个首尾阈值中按抽查错误约束选择覆盖最多的策略。 |
+| Self-verification | AutoMix 对照，14 × 14 阈值，允许首尾一致，通过三项抽查约束后按覆盖选择。 |
+| Learned routing | RouteLLM 对照，用抽查题拟合首尾正确率的两个逻辑回归，依次采用概率至少 0.9 的答案。 |
+| Cost-aware routing | Empirical grid，在按估计代价排序的完整阈值网格中，选满足三项经验风险上限的首个策略。 |
+| Worst-case loss | Envelope CRC，逐题取策略后缀最大损失，再按抽查合计加一检查预算。 |
+| Learn then Test / Pareto test | Exact LTT 按轨道定序检验。Pareto Split 使用前半抽查排序，后半抽查检验。 |
+| Grid penalty | Aldirawi-Grid，有限网格惩罚为 `sqrt(log(3K)/(2n))`。 |
+| Equal risk split / Conformal cascade | CompCRC 对照首尾各分半预算。ConfCascade 首级上限为总预算取整前的 45%，末级用剩余预算。 |
+
+每个任务与设置重新使用种子 2027 的 500 个随机排列，抽查量为默认值时取前 n 题，改变抽查量时复用排列。联合重采样轮次索引 2,000 次，种子 2027999。P2 缺 FinanceBench，每个设置先在其可用任务中等权平均。无发布的质量值记 `NA`，`quality_cells` 给出参与质量平均的组合数。风险、节省和费用始终使用所有可用组合。
+
+`draws/` 下的 NPZ 按实验、设置、任务命名。`main` 和 `controls` 中各方法列顺序为 `Rev Tok USD releases errors E A B Any queue_hits queue_calls F1_sum`。`classes__` 存各类别的预测数、真值数、正确数，分类 F1 由这些合并计数计算。`pruning` 的前三列为逐题比较数、动作变化数、跳过调用数。`grading` 和 `sensitivity` 各列为 `Rev Tok`。`tradeoff.csv` 的实际保留率按队列发布总数计算。
+
+消融中的 Exact answer match 比较解析后的字符串，保留金融计算状态。Fixed question order 各门共用种子 2026 的固定次序。No budget reservation 放开首轮上限。Fixed stopping point 按固定预测累计量停止。Random 和 Cheapest 使用与 Pro 相同的未抽查调用数。抽查量和邻居数的倍数向下取整。长度偏好系数取 0、1、2，τ 取 0.50、0.60、0.70、0.80、0.90、0.95、1.00。

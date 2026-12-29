@@ -7,7 +7,16 @@ import _env
 import numpy as np
 from tools.cache import dumps, index, l1_path, save, read
 from src.scoring import TASKS, CLASSES, FIN, bonus
-from report import csv_string
+import io
+
+
+def csv_string(rows):
+    out = io.StringIO()
+    keys = list(dict.fromkeys(k for row in rows for k in row))
+    writer = csv.DictWriter(out, keys, lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    return out.getvalue()
 
 FIELDS = ("E1", "E2", "A1", "A2", "B1", "B2", "e")
 FIN_TAGS = tuple(f"{name}_{j}" for j in (1, 2) for name in

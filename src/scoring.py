@@ -12,7 +12,6 @@ FIN = ("FinQA", "FinanceBench")
 SAMPLES = 5
 CLASSES = {"SST-2": ("negative", "positive"),
            "AGNews": ("World", "Sports", "Business", "Sci/Tech")}
-JOINT_TASKS = (*FIN, *CLASSES)
 CODES = {task: dict(zip("ABCD", names)) for task, names in CLASSES.items()}
 MASKS = {
     "Finance": (None, r"\b(?:percent|growth|ratio|margin|yield|return|share)\b|%"),
@@ -147,44 +146,6 @@ def ok(x, y):
     return abs(p - ref) <= max(ABS_TOL, REL_TOL * abs(ref))
 
 
-def financial_patterns(predictions):
-    """All joint error vectors for one unknown scalar or yes/no, including touching intervals."""
-    # Free-text rubrics can accept more than one wording. Enumerate both
-    # outcomes for each distinct text, without querying the reference.
-    texts = {p for p in predictions if str(p).startswith("text:")}
-    if texts:
-        errors = financial_patterns(["" if p in texts else p for p in predictions])
-        for phrase in sorted(texts):
-            errors += [tuple(0 if p == phrase else e for p, e in zip(predictions, row))
-                       for row in errors]
-        return sorted(set(errors))
-    intervals = []
-    yn_preds = []
-    has_yn = False
-    for pred in predictions:
-        yb = yesno_pred(pred)
-        yn_preds.append(yb)
-        if yb is not None:
-            has_yn = True
-        v = number(pred)
-        if v is None:
-            intervals.append(None)
-            continue
-        v = Fraction(v)
-        a, b = v/(1+REL_TOL), v/(1-REL_TOL)
-        intervals.append((min(a, b, v-ABS_TOL), max(a, b, v+ABS_TOL)))
-    ends = sorted({t for pair in intervals if pair for t in pair})
-    points = ends + [(a+b)/2 for a, b in zip(ends, ends[1:])]
-    # Both exterior regions and an unparseable reference give all errors.
-    errors = {(1,)*len(predictions)}
-    for y in points:
-        errors.add(tuple(int(pair is None or not pair[0] <= y <= pair[1]) for pair in intervals))
-    if has_yn:
-        for yb in ("yes", "no"):
-            errors.add(tuple(int(p != yb) for p in yn_preds))
-    return sorted(errors)
-
-
 def span(x):
     s = str(x).lower().translate(str.maketrans("", "", string.punctuation))
     return " ".join(re.sub(r"\b(a|an|the)\b", " ", s).split())
@@ -201,10 +162,6 @@ def canonical(task, p):
     if task in CLASSES and p not in CLASSES[task]:
         raise ValueError(f"Invalid {task} class {p!r}")
     return p
-
-
-def sound(task, p, q, a1=0, a2=0):
-    return canonical(task, p) == canonical(task, q) and (task not in FIN or a1 == a2)
 
 
 def bonus(task, p, q):

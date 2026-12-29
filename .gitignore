@@ -5,6 +5,7 @@ __pycache__/
 *.log
 *.lock
 *.jsonl
+!/artifacts/reviewed/*.jsonl
 *.safetensors
 *.bin
 *.zip
@@ -12,8 +13,8 @@ __pycache__/
 *.pem
 *.key
 /data/
-/results/
+/results/*
+!/results/paper/
 /reports/
 /runtime/
 /ops-local/
-/scripts/run_experiments.md

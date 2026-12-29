@@ -1,0 +1,217 @@
+{
+  "01226": [
+    "3M operating margin drivers",
+    "cost of sales|gross margin",
+    "litigation",
+    "pfas",
+    "russia"
+  ],
+  "01079": [
+    "Czech packaging, Shanghai medical packaging, NZ machinery",
+    "czech",
+    "shanghai",
+    "new zealand",
+    "packaging"
+  ],
+  "01198": [
+    "EPYC, semi-custom and Xilinx products",
+    "epyc",
+    "semi.custom",
+    "xilinx",
+    "embedded"
+  ],
+  "00669": [
+    "vaccine exit, currency, inflation and supply chain",
+    "vaccine",
+    "currency|exchange",
+    "inflation",
+    "supply.chain"
+  ],
+  "01936": [
+    "employee costs 81 of 93 million",
+    "employee",
+    "\\b81\\b",
+    "\\b93\\b"
+  ],
+  "01865": [
+    "consumer",
+    "^consumer\\b"
+  ],
+  "00941": [
+    "3M notes 2026/2030/2031",
+    "1\\.50*% notes due 2026",
+    "1\\.750*% notes due 2030",
+    "1\\.50*% notes due 2031"
+  ],
+  "01935": [
+    "Amcor issuer substitution and covenants",
+    "amcor flexibles north america",
+    "substitut",
+    "covenant|assum.{0,40}obligation"
+  ],
+  "01148": [
+    "packaging",
+    "^(?:the )?packaging\\b"
+  ],
+  "00563": [
+    "data center",
+    "^data cent(?:er|re)\\b"
+  ],
+  "00995": [
+    "AMD product lines",
+    "data center",
+    "personal comput|desktop|client",
+    "graphics|gpu",
+    "embedded",
+    "development|semi-custom"
+  ],
+  "00917": [
+    "Xilinx intangible amortization",
+    "amortization",
+    "intangible",
+    "xilinx"
+  ],
+  "00494": [
+    "Boeing production increases",
+    "737",
+    "777x",
+    "787",
+    "increas|ramp",
+    "resum|restart"
+  ],
+  "01028": [
+    "US/EMEA/APAC/LACC",
+    "united states|\\bu\\.?s\\.?\\b",
+    "emea",
+    "apac",
+    "lacc"
+  ],
+  "01964": [
+    "customer deposits",
+    "^customer deposits|million — customer deposits"
+  ],
+  "01077": [
+    "Current Health and Yardbird",
+    "current health",
+    "yardbird|two peaks"
+  ],
+  "01902": [
+    "entertainment",
+    "^entertainment|highest comparable-sales growth: entertainment"
+  ],
+  "01290": [
+    "airlines and US government",
+    "commercial airlines",
+    "u\\.?s\\.? government|united states government"
+  ],
+  "00585": [
+    "0.62% vs -14.76%",
+    "(?<![-\\d])0\\.62%",
+    "-14\\.76%"
+  ],
+  "01484": [
+    "US up 3%, international down 0.6%",
+    "3\\.6 percentage points higher|3\\.0%.*(?:declin|decreas|fell|-).*0\\.6%|3\\.0%.*0\\.6% decline"
+  ],
+  "01488": [
+    "consumer health",
+    "^consumer health"
+  ],
+  "00299": [
+    "corporate",
+    "^corporate(?:[.,:]|$)"
+  ],
+  "00394": [
+    "corporate and investment bank",
+    "^corporate (?:&|and) investment bank"
+  ],
+  "00382": [
+    "Las Vegas resorts",
+    "^las vegas (?:strip )?resorts"
+  ],
+  "01912": [
+    "MGM China",
+    "^mgm china"
+  ],
+  "00407": [
+    "corporate bonds",
+    "^corporate bonds"
+  ],
+  "01009": [
+    "PepsiCo regions",
+    "north america|united states.{0,10}canada",
+    "latin america",
+    "europe",
+    "africa",
+    "middle east",
+    "south asia",
+    "asia pacific",
+    "australia",
+    "new zealand",
+    "china"
+  ],
+  "01482": [
+    "defeated",
+    "\\bdefeated\\b|voted down"
+  ],
+  "01474": [
+    "strong first quarter",
+    "strong (?:start|q1|first quarter|business momentum|performance)"
+  ],
+  "02416": [
+    "Trillium, Array, Therachon",
+    "trillium",
+    "array",
+    "therachon"
+  ],
+  "00724": [
+    "developed rest of world",
+    "^developed rest of (?:the )?world"
+  ],
+  "00521": [
+    "no acquisitions in both years",
+    "2023",
+    "2022",
+    "no (?:major )?(?:cash )?acquisition|2023: \\$0 thousand.*2022: \\$0 thousand"
+  ],
+  "00606": [
+    "increase",
+    "^increase[ds]?\\b|wages? expense.{0,70}increased"
+  ],
+  "00859": [
+    "cross currency swaps",
+    "^cross[- ]currency swaps"
+  ],
+  "01279": [
+    "operations",
+    "^(?:cash flow from )?(?:operating activities|operations)\\b"
+  ],
+  "01275": [
+    "operations",
+    "^(?:cash flow from )?(?:operating activities|operations)\\b"
+  ],
+  "01163": [
+    "operations",
+    "^(?:cash flow from )?(?:operating activities|operations)\\b"
+  ],
+  "00476": [
+    "none registered",
+    "^(?:none\\b|there are none|no debt securities|0(?:\\.0+)?$)"
+  ],
+  "00746": [
+    "none registered",
+    "^(?:none\\b|there are none|no debt securities|0(?:\\.0+)?$)"
+  ],
+  "00206": [
+    "margin not applicable",
+    "^not applicable|margin.{0,45}not (?:a |an )?(?:particularly )?(?:relevant|useful|meaningful|applicable|standard)"
+  ],
+  "00720": [
+    "margin not applicable",
+    "^not applicable|margin.{0,45}not (?:a |an )?(?:particularly )?(?:relevant|useful|meaningful|applicable|standard)"
+  ],
+  "00723": [
+    "margin not applicable",
+    "^not applicable|margin.{0,45}not (?:a |an )?(?:particularly )?(?:relevant|useful|meaningful|applicable|standard)"
+  ]
+}

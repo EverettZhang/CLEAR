@@ -1,0 +1,12 @@
+{
+  "terra": {
+    "model": "gpt-6.1-terra",
+    "in": 1.0,
+    "out": 5.0
+  },
+  "swap": {
+    "model": "deepseek-v4.1-flash",
+    "in": 0.15,
+    "out": 0.6
+  }
+}
