@@ -501,12 +501,12 @@ def _load_ctx_from_cache(cache_dir: Path, pair: str, prompt: str, task: str, *, 
     return make_context(x, pair, prompt, st, costs[task])
 
 
-def _eval_main_job(args: tuple) -> dict:
+def _eval_main_job(args: tuple, *, context=None) -> dict:
     ckpt_str, pair, prompt, task, draws, loo_draws, locked_entries = args
     ckpt_path = Path(ckpt_str)
     npz_path = ckpt_path.with_suffix(".npz")
     locked_names = [e["method"] for e in locked_entries]
-    if ckpt_path.exists() and npz_path.exists():
+    if context is None and ckpt_path.exists() and npz_path.exists():
         meta = json.loads(ckpt_path.read_text("utf-8"))
         if (
             meta.get("seed") == BLIND_SEED
@@ -557,7 +557,7 @@ def _eval_main_job(args: tuple) -> dict:
         "CLEAR(orig)", "CLEAR+T+obsA+e23(0.50b)", "Scan_S5clip", "Scan_S5zero_GR", "Rank-Balance"
     }
 
-    ctx = _load_ctx_from_cache(CLEAN_CACHE, pair, prompt, task, recompute_stats=False)
+    ctx = context if context is not None else _load_ctx_from_cache(CLEAN_CACHE, pair, prompt, task, recompute_stats=False)
     x = ctx.x
     main_tok = ctx.main_tok
     usd_item = ctx.usd_per_item
@@ -667,6 +667,9 @@ def _eval_main_job(args: tuple) -> dict:
             "E": float(E.mean()),
             "A": float(A.mean()),
             "B": float(B.mean()),
+            "E_se": float(E.std(ddof=1) / np.sqrt(draws)),
+            "A_se": float(A.std(ddof=1) / np.sqrt(draws)),
+            "B_se": float(B.std(ddof=1) / np.sqrt(draws)),
             "over": float(over.mean()),
             "p1_saved": float(p1_saved.mean()),
             "p1_conf": float(p1_conf.mean()),

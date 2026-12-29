@@ -5,6 +5,8 @@ using identical 500-draw seed=2027 audit streams and 2,000-rep paired bootstrap 
 
 Use --replay to recompute the routers from frozen predictions in results/clear_replay,
 leaving the original results intact. Historical controls still use Stage C records.
+After rebuild_answers.py, --corrected original or --corrected reviewed reruns the
+Stage C controls too. Append --smoke for a separate two-draw run.
 """
 from __future__ import annotations
 
@@ -78,6 +80,25 @@ DRAWS = 500
 LOO_DRAWS = 50
 BOOT_REPS = 2000
 WORKERS = 8
+CORRECTED = "--corrected" in sys.argv
+MAIN_PROTOCOL = "original"
+FIN_VARIANTS = ("numeric", "extended")
+if CORRECTED:
+    MAIN_PROTOCOL = sys.argv[sys.argv.index("--corrected") + 1]
+    if MAIN_PROTOCOL not in ("original", "reviewed"):
+        raise ValueError("--corrected requires original or reviewed")
+    root = CODE_DIR / "results/clear_corrected"
+    PROTOCOLS = {k: root / "data" / k for k in ("original", "numeric", "extended", "reviewed")}
+    SAMPLE_STATS_DIR = root / "sample_stats"
+    OUT_DIR = root / MAIN_PROTOCOL
+    if MAIN_PROTOCOL == "reviewed":
+        FIN_VARIANTS = ()  # Numeric and extended use strict HotpotQA, as in the original run.
+    if "--smoke" in sys.argv:
+        OUT_DIR = root / "smoke" / MAIN_PROTOCOL
+        DRAWS, LOO_DRAWS = 2, 1
+    STAGEC_DIR = OUT_DIR / "stageC"
+    STAGEC_CKPT = STAGEC_DIR / "ckpt"
+    REPLAY = True
 
 
 def tasks_for(prompt: str) -> tuple[str, ...]:
@@ -168,7 +189,7 @@ def _eval_original_job(args: tuple[str, str, str]) -> dict[str, Any]:
         with np.load(ckpt_npz, allow_pickle=False) as d_c:
             meta_c["series"] = {k: d_c[k] for k in d_c.files}
         return meta_c
-    x, main_tok, usd_item, margin = load_task_data("original", pair, prompt, task)
+    x, main_tok, usd_item, margin = load_task_data(MAIN_PROTOCOL, pair, prompt, task)
     n = TASKS[task][1]
     b = budget(n)
     caps = np.asarray(CAPS)
@@ -431,12 +452,29 @@ def _eval_fin_protocol_job(args: tuple[str, str, str, str]) -> dict[str, Any]:
     return {"protocol": protocol, "setting": st, "task": task, "rows": rows, "series": series}
 
 
+def _rerun_controls(args):
+    import stageC_final_blind as stage
+    pair, prompt, task = args
+    x, tok, usd, margin = load_task_data(MAIN_PROTOCOL, pair, prompt, task)
+    with np.load(SAMPLE_STATS_DIR / f"{task}__{pair}__{prompt}.npz") as stats:
+        assert np.array_equal(x.ids, stats["ids"]) and np.array_equal(margin, stats["margin"])
+        ctx = stage.make_context(x, pair, prompt, stats, {"main_tok": tok, "usd_per_item": usd})
+    # Re-run the independent Relay implementation as a cross-check on the same draws.
+    lock, _ = stage.load_locked_recipes()
+    relay = [e for e in lock["recipes"] if e["method"] == "Scan_S5clip_GR"]
+    assert len(relay) == 1
+    path = STAGEC_CKPT / f"{pair}__{prompt}__{task}.json"
+    meta = stage._eval_main_job((str(path), pair, prompt, task, DRAWS, LOO_DRAWS, relay), context=ctx)
+    assert not meta["loo_errors"], meta["loo_errors"]
+    return meta["rows"]
+
+
 def _eval_ext_baseline_job(args: tuple[str, str, str]) -> list[dict[str, Any]]:
     from src.baselines import grid_rule
     from src.core import Grid
     pair, prompt, task = args
     st = f"{pair}/{prompt}"
-    x, main_tok, usd_item, _ = load_task_data("original", pair, prompt, task)
+    x, main_tok, usd_item, _ = load_task_data(MAIN_PROTOCOL, pair, prompt, task)
     n = TASKS[task][1]
     caps = np.asarray(CAPS)
     tok_tot = float(main_tok.sum())
@@ -465,7 +503,8 @@ def _eval_ext_baseline_job(args: tuple[str, str, str]) -> list[dict[str, Any]]:
             "setting": st, "task": task, "N": x.N, "n": n, "method": name,
             "saved": float(sv.mean()), "tok": float(tk.mean()), "usd_1k": float(usd.mean()),
             "calls_pct": float(cl.mean()), "E": float(rk[:, 0].mean()), "A": float(rk[:, 1].mean()),
-            "B": float(rk[:, 2].mean()), "E_se": 0.0, "A_se": 0.0, "B_se": 0.0,
+            "B": float(rk[:, 2].mean()),
+            **{k+"_se": float(rk[:, j].std(ddof=1) / np.sqrt(DRAWS)) for j, k in enumerate("EAB")},
             "over": float(ov.mean()), "p1_saved": 0.0, "local_rec": 0.0, "joint_rec": 0.0,
         })
     return out
@@ -491,7 +530,7 @@ def _boot_ci(diff: np.ndarray, idx: np.ndarray) -> tuple[float, float, float]:
 def main() -> int:
     t0 = time.perf_counter()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    print("[CLEAR v2] Phase 1: Main 500-draw evaluation + 50-draw LOO + Exact Call Pruning...", flush=True)
+    print(f"[CLEAR v2] {MAIN_PROTOCOL}, {DRAWS} draws, {LOO_DRAWS} LOO, {OUT_DIR}", flush=True)
     jobs = [(p, pr, t) for p, pr in SETTINGS for t in tasks_for(pr)]
     v2_task_rows = []
     cert_rows = []
@@ -530,7 +569,15 @@ def main() -> int:
         "CompCRC", "ConfCascade", "Matched scan", "Late(orig)", "Late(obsA)",
         "CLEAR(orig)", "CLEAR+T+obsA+e23(0.50b)", "Agree_scan", "Rank-Balance", "Balance scan",
     )
-    legacy_csv = list(csv.DictReader((STAGEC_DIR / "by_task_500.csv").open(encoding="utf-8")))
+    if CORRECTED:
+        legacy_csv = []
+        with ProcessPoolExecutor(max_workers=WORKERS) as pool:
+            for rows in pool.map(_rerun_controls, jobs):
+                legacy_csv.extend(rows)
+                print(f"  [Controls] {rows[0]['setting']}/{rows[0]['task']} done", flush=True)
+        _write_csv(STAGEC_DIR / f"by_task_{DRAWS}.csv", legacy_csv)
+    else:
+        legacy_csv = list(csv.DictReader((STAGEC_DIR / "by_task_500.csv").open(encoding="utf-8")))
     # Verify exact parity between our Relay-Scan and stageC Scan_S5clip_GR!
     for r in legacy_csv:
         if r["method"] == "Scan_S5clip_GR":
@@ -539,7 +586,7 @@ def main() -> int:
             diff_usd = abs(ours["usd_1k"] - float(r["usd_1k"]))
             assert diff < 1e-9, f"StageC saved parity mismatch on {r['setting']}/{r['task']}: {diff}"
             assert diff_usd < 1e-6, f"StageC usd_1k parity mismatch on {r['setting']}/{r['task']}: {diff_usd}"
-    print("  [PARITY] Exact 1e-9 saved & 1e-6 usd_1k parity verified against DIR-fixed stageC/by_task_500.csv!", flush=True)
+    print(f"  [PARITY] Relay saved and usd match {STAGEC_DIR}", flush=True)
 
     all_task_rows = []
     for r in legacy_csv:
@@ -557,9 +604,7 @@ def main() -> int:
                 "E": float(r["E"]),
                 "A": float(r["A"]),
                 "B": float(r["B"]),
-                "E_se": 0.0,
-                "A_se": 0.0,
-                "B_se": 0.0,
+                **{k+"_se": float(r.get(k+"_se", 0)) for k in "EAB"},
                 "over": float(r["over"]),
                 "p1_saved": float(r["p1_saved"]),
                 "local_rec": float(r["p3_rec"]),
@@ -571,6 +616,7 @@ def main() -> int:
     with ProcessPoolExecutor(max_workers=WORKERS) as pool:
         for ext_rows in pool.map(_eval_ext_baseline_job, jobs):
             all_task_rows.extend(ext_rows)
+            print(f"  [Grid] {ext_rows[0]['setting']}/{ext_rows[0]['task']} done", flush=True)
 
     # Load legacy series from stageC/ckpt/*.npz for paired bootstrap (shape (4, 500): saved, tok, usd, over)
     for p, pr in SETTINGS:
@@ -578,6 +624,10 @@ def main() -> int:
         for t in tasks_for(pr):
             npz = STAGEC_CKPT / f"{p}__{pr}__{t}.npz"
             with np.load(npz, allow_pickle=False) as d:
+                if CORRECTED:
+                    for j, metric in enumerate(("saved", "tok")):
+                        assert np.allclose(d["Scan_S5clip_GR"][j], series_map[(st, t)]["Relay-Scan__"+metric],
+                                           atol=1e-9, rtol=0), (st, t, metric)
                 for m in legacy_names:
                     if m in d.files:
                         arr = d[m]
@@ -600,10 +650,10 @@ def main() -> int:
             })
 
     # Phase 2: Financial grading protocols (numeric & extended; reuse original from Phase 1)
-    print("[CLEAR v2] Phase 2: Financial grading sensitivity (Numeric & Extended, 500 draws)...", flush=True)
+    print(f"[CLEAR v2] Additional financial protocols: {FIN_VARIANTS}", flush=True)
     fin_jobs = [
         (proto, p, pr, t)
-        for proto in ("numeric", "extended")
+        for proto in FIN_VARIANTS
         for p, pr in SETTINGS
         for t in tasks_for(pr)
         if t in FIN
@@ -756,14 +806,14 @@ def main() -> int:
     # Financial sensitivity summary (5-setting mean, replacing FinQA/FB series under Numeric/Extended)
     fin_sens_rows = []
     proto_methods = ("Scan-S5clip", "Relay-Scan", "CLEAR-Pro", "CLEAR-Bal", "CLEAR-Zero", "CLEAR-Eco")
-    for proto in ("original", "numeric", "extended"):
+    for proto in (MAIN_PROTOCOL, *FIN_VARIANTS):
         def _proto_5set(m_name: str, metric: str) -> np.ndarray:
             per_st = []
             for st in SETTING_NAMES:
                 pr = st.split("/")[1]
                 arrs = []
                 for t in tasks_for(pr):
-                    if proto != "original" and t in FIN:
+                    if proto != MAIN_PROTOCOL and t in FIN:
                         arrs.append(fin_series[(proto, st, t)][f"{m_name}__{metric}"])
                     else:
                         arrs.append(series_map[(st, t)][f"{m_name}__{metric}"])
@@ -783,11 +833,11 @@ def main() -> int:
             drt = float((mt_arr - base_rel_t).mean())
             # Also FinQA and FinanceBench task means
             finqa_m = float(np.mean([
-                (fin_series[(proto, st, "FinQA")][f"{m_name}__saved"] if proto != "original" else series_map[(st, "FinQA")][f"{m_name}__saved"]).mean()
+                (fin_series[(proto, st, "FinQA")][f"{m_name}__saved"] if proto != MAIN_PROTOCOL else series_map[(st, "FinQA")][f"{m_name}__saved"]).mean()
                 for st in SETTING_NAMES
             ]))
             fb_m = float(np.mean([
-                (fin_series[(proto, st, "FinanceBench")][f"{m_name}__saved"] if proto != "original" else series_map[(st, "FinanceBench")][f"{m_name}__saved"]).mean()
+                (fin_series[(proto, st, "FinanceBench")][f"{m_name}__saved"] if proto != MAIN_PROTOCOL else series_map[(st, "FinanceBench")][f"{m_name}__saved"]).mean()
                 for st in ("Primary/P0", "SwapS1/P0", "SwapS2/P0", "Primary/P1")
             ]))
             fin_sens_rows.append({
@@ -869,6 +919,8 @@ def main() -> int:
     _write_csv(OUT_DIR / "fin_sensitivity_detail.csv", fin_task_rows)
 
     safety_out = {
+        "protocol": MAIN_PROTOCOL,
+        "rerun_controls": CORRECTED,
         "seed": BLIND_SEED,
         "draws": DRAWS,
         "loo_draws": LOO_DRAWS,
@@ -887,6 +939,9 @@ def main() -> int:
         "all_passed": True,
     }
     (OUT_DIR / "safety_v2.json").write_text(json.dumps(safety_out, indent=2), encoding="utf-8")
+    if CORRECTED:
+        from clear_diagnostics import estimates
+        estimates(OUT_DIR, STAGEC_CKPT)
 
     # Print crisp executive summary
     print(f"\n=== CLEAR v2 EVALUATION COMPLETE ({time.perf_counter()-t0:.1f}s) ===", flush=True)

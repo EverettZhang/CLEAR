@@ -135,6 +135,8 @@ ABS_TOL, REL_TOL = Fraction(1, 100), Fraction(15, 1000)
 
 
 def ok(x, y):
+    if str(y).startswith("text:"):
+        return x == y
     y_bool = yesno(y)
     if y_bool is not None:
         return yesno_pred(x) == y_bool
@@ -147,6 +149,15 @@ def ok(x, y):
 
 def financial_patterns(predictions):
     """All joint error vectors for one unknown scalar or yes/no, including touching intervals."""
+    # Free-text rubrics can accept more than one wording. Enumerate both
+    # outcomes for each distinct text, without querying the reference.
+    texts = {p for p in predictions if str(p).startswith("text:")}
+    if texts:
+        errors = financial_patterns(["" if p in texts else p for p in predictions])
+        for phrase in sorted(texts):
+            errors += [tuple(0 if p == phrase else e for p, e in zip(predictions, row))
+                       for row in errors]
+        return sorted(set(errors))
     intervals = []
     yn_preds = []
     has_yn = False
@@ -181,6 +192,8 @@ def span(x):
 
 def canonical(task, p):
     if task in FIN:
+        if task == "FinanceBench" and str(p).startswith("text:"):
+            return p
         yb = yesno_pred(p)
         return yb if yb is not None else number(p)
     if task == "HotpotQA":

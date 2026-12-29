@@ -1,13 +1,14 @@
-"""Post-hoc checks on the original evaluation draws. Run after run_clear_v2_eval.py --replay."""
+"""Post-hoc checks. For rebuilt inputs use the same --corrected protocol as the evaluation."""
 from run_clear_v2_eval import (
     CODE_DIR, SETTINGS, TASK_ORDER, DRAWS, BOOT_SEED, BOOT_REPS, STAGEC_CKPT,
+    CORRECTED, MAIN_PROTOCOL, OUT_DIR,
     _boot_ci, _write_csv, load_task_data, tasks_for, ClearPlusRouter, budget, TASKS, BLIND_SEED,
 )
 from src.core import Grid
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 
-OUT = CODE_DIR / "results" / "clear_replay"
+OUT = OUT_DIR if CORRECTED else CODE_DIR / "results" / "clear_replay"
 PRO, CLIP, RELAY = "CLEAR-Pro", "Scan-S5clip", "Relay-Scan"
 
 
@@ -15,7 +16,7 @@ def sweep():
     """Keep coverage fixed at one. Include the disabled early and middle exits."""
     rows = []
     for task in TASK_ORDER:
-        x = load_task_data("original", "Primary", "P0", task)[0]
+        x = load_task_data(MAIN_PROTOCOL, "Primary", "P0", task)[0]
         grid = Grid(x)
         for middle in np.unique(grid.cuts[:, 1]):
             ks = np.flatnonzero((grid.cuts[:, 1] == middle) & (grid.u == 0))
@@ -34,14 +35,14 @@ def sweep():
                                          if r["task"] == "FinQA" and np.isinf(r["t2"])])
 
 
-def estimates():
+def estimates(out=OUT, controls=STAGEC_CKPT):
     data = {}
     for p, pr in SETTINGS:
         for t in tasks_for(pr):
             suffix = f"{p}__{pr}__{t}.npz"
-            with np.load(OUT / "ckpt" / ("orig__" + suffix)) as z:
+            with np.load(out / "ckpt" / ("orig__" + suffix)) as z:
                 data[p, pr, t] = dict(z)
-            with np.load(STAGEC_CKPT / suffix) as z:
+            with np.load(controls / suffix) as z:
                 for name in ("CLEAR(orig)", "Agree_scan", "Late(orig)", "CompCRC"):
                     for j, metric in enumerate(("saved", "tok")):
                         data[p, pr, t][name + "__" + metric] = z[name][j]
@@ -80,14 +81,14 @@ def estimates():
         for metric in "EAB":
             cost.update(zip((metric, metric+"_lo", metric+"_hi"), _boot_ci(mean(PRO, metric), idx)))
         cost_rows.append(cost)
-    _write_csv(OUT / "paired.csv", rows)
-    _write_csv(OUT / "token_risk.csv", cost_rows)
+    _write_csv(out / "paired.csv", rows)
+    _write_csv(out / "token_risk.csv", cost_rows)
 
 
 def hotpot(setting, draws=20000):
     # Continue beyond the reported 500, preserving shared permutations across settings.
     p, pr = setting
-    x, _, _, margin = load_task_data("original", p, pr, "HotpotQA")
+    x, _, _, margin = load_task_data(MAIN_PROTOCOL, p, pr, "HotpotQA")
     router = ClearPlusRouter(x, PRO, sample_margin=margin)
     n = TASKS[x.task][1]
     b = budget(n)
@@ -98,12 +99,15 @@ def hotpot(setting, draws=20000):
     for j in range(draws):
         dec = router.run(rng.permutation(x.N)[:n], b)
         errors[j] = 100 * x.loss[np.arange(x.N), dec.action, 2].sum() / (x.N - n)
+        if (j + 1) % 5000 == 0:
+            print(f"{MAIN_PROTOCOL} {p}/{pr} {j+1}/{draws}", flush=True)
     return errors
 
 
 if __name__ == "__main__":
     sweep()
-    estimates()
+    if not CORRECTED:  # corrected evaluations already write paired.csv and token_risk.csv
+        estimates()
     with ProcessPoolExecutor(max_workers=5) as pool:
         samples = list(pool.map(hotpot, SETTINGS))
     samples.append(np.mean(samples, axis=0))
