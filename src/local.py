@@ -146,10 +146,10 @@ class LocalRouter:
         """Change only L0's admission requirement. Debits still use the observed loss."""
         x = self.x
         early = self.gates[0]
-        dissent = np.rint(5 * (1 - x.s[:, :-1])).sum(1)
+        dissent = np.rint(SAMPLES * (1 - x.s[:, :-1])).sum(1)
         if ignore_dissent:
             dissent[:] = 0
-        uncertainty = (smooth + dissent) / (5 * (x.M - 1) + smooth)
+        uncertainty = (smooth + dissent) / (SAMPLES * (x.M - 1) + smooth)
         length = x.tok[:, -2, 0].astype(float)
         value = 1 + length_weight * length / length.mean()
         # Expected number of exposed items in a uniform augmented audit containing i.
@@ -254,7 +254,7 @@ class LocalRouter:
 
         def nearest(d):
             k = int(np.ceil(np.sqrt(d.shape[1])))
-            return np.argpartition(d, k - 1, axis=1)[:, :k]
+            return np.argsort(d, axis=1, kind="stable")[:, :k]
 
         if not len(sample):
             return np.ones(len(rows))

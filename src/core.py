@@ -26,6 +26,7 @@ class Batch:
     tok: np.ndarray  # N × M × 2, main input and output
     gold: np.ndarray
     ids: np.ndarray
+    margin: np.ndarray | None = None
 
     @property
     def N(self):
@@ -34,6 +35,12 @@ class Batch:
     @property
     def M(self):
         return self.s.shape[1]
+
+    def defer_blank(self, action):
+        # Keep failed calls and their audit losses. Only suppress empty releases.
+        chosen = np.flatnonzero(action)
+        empty = self.pred[chosen, action[chosen] - 1] == ""
+        action[chosen[empty]] = 0
 
     def equivalence(self, mode="sound"):
         keys = np.zeros((self.N, self.M + 1), np.int8)
@@ -59,7 +66,6 @@ class Grid:
     def __init__(self, x, equiv="sound"):
         self.x = x
         sizes = (13, 9, 9) if x.M == 3 else (16, 22)
-        self.tracks = int(np.prod(sizes[:-1]))
         axes = []
         for j, m in enumerate(sizes):
             levels = np.linspace(0, 1, m - 1)
@@ -81,7 +87,13 @@ class Grid:
         self.cuts = cuts[idx]
         self.t, self.u = self.cuts[:, 0], self.cuts[:, -1]
         self.position = np.argsort(idx).reshape(-1, self.shape[-1])
+        self.tracks = len(self.position)  # quantile cutoffs may coincide
         self.keys = x.equivalence(equiv)
+        from .local import observable_bounds
+        self.bounds, self.optimistic = observable_bounds(x)
+        self.coarse = np.broadcast_to(x.g[:, None], self.bounds.shape)
+        assert (x.loss <= self.bounds).all()
+        self.tie = tie_keys(x.N)
 
     def actions(self, k, rows, x=None):
         x = self.x if x is None else x
@@ -141,11 +153,15 @@ def scan(x, S, rank, balance, q, *, need=None):
 class Window:
     """Stop at the first closing policy or conflicting answer, independently per query."""
 
-    def __init__(self, grid, S, b, *, counts=None, gamma=0.05):
+    def __init__(self, grid, S, b, *, counts=None, tight=True, documented=False,
+                 agreement=True, reserve=False, cap_fraction=1.0):
         self.grid, self.S, self.b = grid, S, b
         x = grid.x
         self.counts = grid.counts(S) if counts is None else counts
-        self.feasible = np.flatnonzero((self.counts <= b).all(axis=1))
+        cap = np.maximum(0, b - 1) if reserve else np.floor(cap_fraction*b).astype(int)
+        self.bounds = grid.bounds if tight else grid.coarse
+        self.optimistic = grid.optimistic if tight else x.g
+        self.feasible = np.flatnonzero((self.counts <= cap).all(axis=1))
         self.called = membership(x.N, S)
         self.items = rows = np.flatnonzero(~self.called)
         self.prefix = grid.keys[rows, grid.actions(self.feasible[0], rows)]
@@ -159,22 +175,26 @@ class Window:
             a = grid.actions(k, i)
             self.called[i] |= np.isfinite(grid.u[k]) & ((a == x.M) | (a == 0))
             conflict = (a != 0) & (grid.keys[i, a] != self.prefix[pending])
-            close = (a == 0) | (x.g[i] <= b - self.counts[k]).all(1)
+            close = (a == 0) | (self.bounds[i, a] <= cap - self.counts[k]).all(1)
             take = close & ~conflict
             self.direct[i[take]] = a[take]
             self.closer[pending[take]] = k
             pending = pending[~(close | conflict)]
 
-        tie = tie_keys(x.N)
-        scores = np.round(x.s[:, -1] + gamma * x.e, 12)
-        self.rank = np.argsort(np.lexsort((tie, -scores)))
-        self.best_rank = np.searchsorted(np.sort(tie[scores == np.round(1 + gamma, 12)]), tie)
+        tie = grid.tie
+        trace = grid.bounds[:, x.M, 1] if documented and x.task in FIN else np.zeros(x.N)
+        agree = x.e if agreement else np.zeros(x.N)
+        self.rank = np.argsort(np.lexsort((tie, -agree, -x.s[:, -1], trace)))
+        top = (trace == 0) & (x.s[:, -1] == 1) & (agree == int(agreement))
+        self.best_rank = np.searchsorted(np.sort(tie[top]), tie)
 
     def pass1(self):
-        return Decision(self.direct.copy(), self.called.copy())
+        action = self.direct.copy()
+        self.grid.x.defer_blank(action)
+        return Decision(action, self.called.copy())
 
-    def pass2(self, *, single=False):
-        out = self.pass1()
+    def pass2(self, *, single=False, prune=True):
+        out = Decision(self.direct.copy(), self.called.copy())
         grid, S, rows = self.grid, self.S, self.items
         x = grid.x
         pending = (self.closer >= 0) & (out.action[rows] == 0)
@@ -188,15 +208,18 @@ class Window:
         for k in np.unique(self.closer[pending]):
             group = np.flatnonzero(pending & (self.closer == k))
             deferred = S[grid.actions(k, S) == 0]
-            ranks, ledger = scan(x, deferred, self.rank, self.b - self.counts[k], x.M)
+            need = self.bounds[:, x.M]
+            ranks, ledger = scan(x, deferred, self.rank, self.b - self.counts[k], x.M, need=need)
             i = rows[group]
             optimistic = ledger[np.searchsorted(ranks, self.best_rank[i])]
-            group = group[(optimistic >= x.g[i]).all(1)]
+            if prune:
+                group = group[(optimistic >= self.optimistic[i]).all(1)]
             i = rows[group]
             out.called[i] = True
             before = ledger[np.searchsorted(ranks, self.rank[i])]
             matches = (self.prefix[group] == 0) | (grid.keys[i, x.M] == self.prefix[group])
-            out.action[i[matches & (before >= x.g[i]).all(1)]] = x.M
+            out.action[i[matches & (before >= need[i]).all(1)]] = x.M
+        x.defer_blank(out.action)
         return out
 
 
@@ -208,7 +231,7 @@ def route(x, S, method="CLEAR", u=CAPS, *, margin=None):
     b = budget(len(S), u)
     if method == "CLEAR":
         return Window(Grid(x), S, b).pass2()
-    router = LocalRouter(x, margin)
+    router = LocalRouter(x, x.margin if margin is None else margin)
     if method == "CLEAR-Balance":
         window = router.window(S, b, router.grid.counts(S))
         return router.run_window(S, window, router.balance_gates(len(S)))

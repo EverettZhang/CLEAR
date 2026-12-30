@@ -8,7 +8,6 @@ from time import perf_counter
 import numpy as np
 
 from .answers import SETTINGS, inputs
-from .baselines import BASELINES, baseline
 from .core import CAPS, Grid, Window, budget, membership
 from .local import LocalRouter
 from .scheduler import (
@@ -47,14 +46,13 @@ def sensitivity(setting, task, suite, perms):
     if suite == "grading":
         variants = [(mode, n0, CAPS) for mode in ("original", "numeric", "extended")]
     else:
-        variants = [
-            ("audit_half", n0 // 2, CAPS),
-            ("audit_high", 3 * n0 // 2, CAPS),
-            ("E_half", n0, (0.05, 0.03, 0.03)),
-            ("E_high", n0, (0.15, 0.03, 0.03)),
-            ("B_half", n0, (0.10, 0.03, 0.015)),
-            ("B_high", n0, (0.10, 0.03, 0.045)),
-        ]
+        variants = []
+        for tag, numerator in zip(("half", "low", "up", "high"), (2, 3, 5, 6)):
+            variants.append(("audit_"+tag, n0*numerator//4, CAPS))
+            for j, risk in enumerate("EAB"):
+                caps = list(CAPS)
+                caps[j] = round(caps[j]*numerator/4, 5)
+                variants.append((risk+"_"+tag, n0, tuple(caps)))
         x, gap, _ = inputs(setting, task)
         grid, local = Grid(x), LocalRouter(x, gap)
     data = {}
@@ -66,7 +64,7 @@ def sensitivity(setting, task, suite, perms):
         tok = x.tok[:, -1].sum(1)
         gates = local.balance_gates(n)
         for name in METHODS:
-            data[key + "__" + name] = np.empty((len(perms), 2))
+            data[key + "__" + name] = np.empty((len(perms), 3))
         for d, perm in enumerate(perms):
             S = perm[:n]
             win = local.window(S, b, local.grid.counts(S))
@@ -80,11 +78,12 @@ def sensitivity(setting, task, suite, perms):
                 data[key + "__" + name][d] = (
                     100 * (dec.action != 0).mean(),
                     100 * tok[~dec.called].sum() / tok.sum(),
+                    100 * ((x.loss[np.arange(x.N), dec.action].sum(0)/(x.N-n)) > np.array(u)+1e-12).any(),
                 )
     return data
 
 
-def evaluate(setting, task, suite, perms):
+def evaluate(setting, task, suite, perms, *, only=None, strong_share=.50):
     draws = len(perms)
     x, gap, usd = inputs(setting, task)
     n = TASKS[task][1]
@@ -95,11 +94,14 @@ def evaluate(setting, task, suite, perms):
     f1 = f1_scores(x)
     ix = np.arange(x.N)
 
-    def save(d, name, dec, S, quality=False):
+    def save(d, name, dec, S, quality=False, batch=x):
         a = dec.action
         active = a != 0
-        assert not active[S].any() and not ((a == x.M) & ~dec.called).any()
-        err = x.loss[ix, a].sum(0)
+        assert not active[S].any() and dec.called[S].all() and not ((a == x.M) & ~dec.called).any()
+        assert (batch.pred[ix[active], a[active]-1] != "").all()
+        if name in METHODS:
+            log.setdefault("actions__"+name, np.zeros((draws,x.N),np.int8))[d] = a
+        err = batch.loss[ix, a].sum(0)
         risk = err / (x.N - len(S))
         calls = dec.called.sum() - dec.called[S].sum()
         log[name][d] = (
@@ -112,10 +114,10 @@ def evaluate(setting, task, suite, perms):
             100 * int((risk > np.array(CAPS) + 1e-12).any()),
             (active & dec.called).sum(),
             calls,
-            f1[ix, a].sum(),
+            (f1 if batch is x else vote_f1)[ix, a].sum(),
         )
         if quality and task in CLASSES:
-            pred = x.pred[ix[active], a[active] - 1]
+            pred = batch.pred[ix[active], a[active] - 1]
             gold = x.gold[active]
             for k, c in enumerate(CLASSES[task]):
                 counts_by_label[name][k] += [
@@ -127,11 +129,14 @@ def evaluate(setting, task, suite, perms):
     if suite == "main":
         methods(x, gap, grid, perms, n, save, log)
     else:
-        for d, perm in enumerate(perms):
-            S = perm[:n]
-            counts = grid.counts(S)
-            for name in BASELINES:
-                save(d, name, baseline(name, grid, S, counts), S, True)
+        from .controls import control_draws
+        vote_f1 = None
+        def save_control(d, name, dec, S, quality=False, batch=x):
+            nonlocal vote_f1
+            if batch is not x and vote_f1 is None:
+                vote_f1 = f1_scores(batch)
+            save(d, name, dec, S, quality, batch)
+        control_draws(x, setting, grid, n, perms, save_control, only, strong_share)
     log.update({"classes__" + k: v for k, v in counts_by_label.items()})
     return dict(log)
 
@@ -171,10 +176,19 @@ def methods(x, gap, grid, perms, n, save, log):
         counts = grid.counts(S)
         w = Window(grid, S, b, counts=counts)
         record("No recovery", w.pass1())
-        record("CLEAR", w.pass2())
-        record("Single policy only", Window(grid, S, b, counts=counts).pass2(single=True))
+        base = w.pass2()
+        record("CLEAR", base)
+        uncut = w.pass2(prune=False)
+        assert np.array_equal(base.action, uncut.action) and not (base.called & ~uncut.called).any()
+        record("No base pruning", uncut)
+        record("Single policy only", w.pass2(single=True))
         record("Exact answer match", Window(exact, S, b, counts=counts).pass2())
-        record("No agreement bonus", Window(grid, S, b, counts=counts, gamma=0.0).pass2())
+        for key, options in [("No agreement bonus", dict(agreement=False)),
+                             ("Task masks only", dict(tight=False)),
+                             ("Documented first", dict(documented=True)),
+                             ("Reserve one unit", dict(reserve=True)),
+                             ("Cap 0.50", dict(cap_fraction=.5)), ("Cap 0.75", dict(cap_fraction=.75))]:
+            record(key, Window(grid, S, b, counts=counts, **options).pass2())
         counts = local.grid.counts(S)
         win = local.window(S, b, counts)
         full = local.run_window(S, win)
@@ -202,6 +216,10 @@ def methods(x, gap, grid, perms, n, save, log):
             dec = local.restrict(full, keep)
             assert ((dec.action == 0) | (dec.action == full.action)).all()
             record(name, dec)
+            missing = ~keep[rows]
+            diff = (full.action[rows[missing]] != 0).astype(float) - p[missing]
+            log["forecast__"+name][d, :5] = (missing.sum(), diff.sum(), np.abs(diff).sum(),
+                                              missing.any(), len(rows))
             if tau == 0.90:
                 calls = keep.sum() - n
         for key, k in [("k_half", k0 // 2), ("k_double", 2 * k0)]:
@@ -239,11 +257,11 @@ def run_job(job):
     return suite, setting, task
 
 
-def replay(folder, workers, draws=500):
+def replay(folder, workers, draws=500, suites=("main", "controls", "sensitivity", "grading")):
     folder.mkdir(parents=True, exist_ok=True)
     jobs = [
         (s, t, suite, draws, folder)
-        for suite in ("main", "controls", "sensitivity", "grading")
+        for suite in suites
         for s, t in JOBS
         if suite != "grading" or t in FIN
     ]

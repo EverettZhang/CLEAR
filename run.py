@@ -20,6 +20,7 @@ def main():
     summary = commands.add_parser("summarize", help="Refresh the tables from saved draws.")
     for command in (smoke, full):
         command.add_argument("--workers", type=int, default=6, help="Worker processes (default 6).")
+        command.add_argument("--suites", nargs="+", choices=["main", "controls", "sensitivity", "grading"])
     for command in (full, summary):
         command.add_argument("--md", type=Path, help="Also write the paper's results Markdown.")
     args = parser.parse_args()
@@ -34,9 +35,12 @@ def main():
 
     if args.command == "smoke":
         with TemporaryDirectory() as folder:
-            replay(Path(folder), args.workers, draws=2)
+            replay(Path(folder), args.workers, draws=2, **({"suites":args.suites} if args.suites else {}))
         return
     if args.command == "replay":
+        if args.suites:
+            replay(PAPER / "draws", args.workers, suites=args.suites)
+            return
         replay(PAPER / "draws", args.workers)
     from src.report import summarize
 

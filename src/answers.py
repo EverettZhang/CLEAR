@@ -11,7 +11,7 @@ import numpy as np
 from tools.cache import PAIRS, assemble, batch, read, safety_refusals, write
 
 from src.answer_parser import read_call
-from src.scoring import FIN, TASKS, bonus, canonical, derivation_missing, grade, span
+from src.scoring import FIN, SAMPLES, TASKS, bonus, canonical, derivation_missing, grade, span
 
 ROOT = Path(__file__).resolve().parents[1] / "artifacts"
 QA = ROOT / "qa"
@@ -148,7 +148,7 @@ def inputs(setting, task, grading_mode="reviewed"):
         for r in rows:
             uid = r["id"]
             r["y_true"] = r["reference"]
-            r["score"] = r["votes"] / 5
+            r["score"] = r["votes"] / SAMPLES
             if grading_mode != "reviewed":
                 r["y_true"] = GOLD[task][uid][grading_mode]
                 r["E"], r["A"], r["B"] = loss(
@@ -168,4 +168,5 @@ def inputs(setting, task, grading_mode="reviewed"):
     rates = grading("prices")[roles[-1]]
     usage = x.tok[:, -1] + np.array([[r["sampling_in"], r["sampling_out"]] for r in rows])
     usd = usage @ np.array([rates["in"], rates["out"]]) / 1000
-    return x, np.array(gaps).T, usd
+    x.margin = np.array(gaps).T
+    return x, x.margin, usd

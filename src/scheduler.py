@@ -20,7 +20,8 @@ def projected_yields(router, S, local_result, rows, width=None):
     for z in router.features.T:
         dist += (z[rows, None] - z[S]) ** 2
     width = width or int(np.ceil(np.sqrt(len(S))))
-    donors = S[np.argpartition(dist, width - 1, axis=1)[:, :width]]
+    # Preserve audit order when equal distances straddle the last neighbor.
+    donors = S[np.argsort(dist, axis=1, kind="stable")[:, :width]]
     p = np.zeros(len(rows))
     passes = router.gates
     _, late, local, rest = passes

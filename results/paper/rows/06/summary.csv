@@ -1,0 +1,7 @@
+task,method,Acc,RS,TS,E,A,B,Any,quality_pairs
+FinQA,Learn then Test,NA,0.0,90.05093163058505,0.0,0.0,0.0,0.0,0
+FinanceBench,Learn then Test,NA,0.0,74.64719882323116,0.0,0.0,0.0,0.0,0
+HotpotQA,Learn then Test,NA,0.0,90.00216593501192,0.0,0.0,0.0,0.0,0
+SST-2,Learn then Test,NA,0.0,90.0191211848538,0.0,0.0,0.0,0.0,0
+AGNews,Learn then Test,NA,0.0,90.00038600444252,0.0,0.0,0.0,0.0,0
+Overall,Learn then Test,NA,0.0,87.55893924868508,0.0,0.0,0.0,0.0,0

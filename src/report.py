@@ -5,12 +5,13 @@ import csv
 import numpy as np
 
 from .answers import SETTINGS
-from .baselines import BASELINES
+from .controls import PUBLISHED, EXTRA
 from .replay import JOBS, MET, METHODS, PAPER, TAUS
 from .scoring import FIN, TASKS
 
 GROUPS = {
-    "CLEAR": ["Single policy only", "Exact answer match", "No recovery", "No agreement bonus"],
+    "CLEAR": ["Task masks only", "Single policy only", "Exact answer match", "No recovery",
+              "No agreement bonus", "No base pruning", "Documented first", "Reserve one unit"],
     "Local-first": [
         "No first pass",
         "No budget reservation",
@@ -53,7 +54,8 @@ PANELS = [
         [("Orig.", "original"), ("Num.", "numeric"), ("Ext.", "extended"), ("Reviewed", "")],
     ),
 ]
-REPORT = [*BASELINES, *METHODS, "Local-first"]
+BASELINES = (*PUBLISHED, *EXTRA)
+REPORT = [*BASELINES, *METHODS, "Local-first", "Task masks only"]
 
 
 def write(name, rows):
@@ -63,11 +65,14 @@ def write(name, rows):
             writer.writerow(["NA" if isinstance(v, float) and np.isnan(v) else v for v in row])
 
 
-def read_draws():
+def read_draws(main_only=False):
     data = {}
     for s, t in JOBS:
         cell = data[s, t] = {}
-        for suite in ["main", "controls", "sensitivity"] + (["grading"] if t in FIN else []):
+        suites = ["main", "controls"]
+        if not main_only:
+            suites += ["sensitivity"] + (["grading"] if t in FIN else [])
+        for suite in suites:
             with np.load(PAPER / "draws" / f"{suite}__{s}__{t}.npz") as ar:
                 for name, v in ar.items():
                     assert name not in cell and np.isfinite(v).all()
@@ -99,7 +104,7 @@ def pool(data, name, tasks=TASKS):
     return np.mean(settings, axis=0) if settings else np.full(2, np.nan)
 
 
-def aggregate(data):
+def aggregate(data, main_only=False):
     header = ["task", "method", "Acc", "F1", *MET[:9], "quality_cells"]
     detail = [["setting", *header]]
     for (s, t), cell in data.items():
@@ -122,15 +127,14 @@ def aggregate(data):
             summary.append([task, m, *vals])
             values[task, m] = dict(zip(header[2:], vals))
     write("summary.csv", summary)
+    if main_only:
+        return values
     draws = np.random.default_rng(2027999).integers(0, 500, (2000, 500))
     paired = [["method", "control", "dRev", "Rev_low", "Rev_high", "dTok", "Tok_low", "Tok_high"]]
     pairs = {}
     for method, controls in GROUPS.items():
-        for label in controls + (
-            ["Worst-case loss", "Equal risk split", "Conformal cascade"]
-            if method == "CLEAR"
-            else []
-        ):
+        for label in controls + ([*PUBLISHED[4:], "Equal risk split", "Budget-transfer cascade"]
+                                 if method in METHODS else []):
             ctrl = "Local-first" if label == "Call the full queue" else label
             diff = pool(data, method)[:, :2] - pool(data, ctrl)[:, :2]
             lo, hi = np.percentile(diff[draws].mean(axis=1), [2.5, 97.5], axis=0)
@@ -265,7 +269,7 @@ def markdown(data, values, pairs, pruning, trade, sens):
     )
     para("## RQ1 · 只抽查一次，在三项期望风险都受控的条件下，CLEAR 能节省多少人工复核？")
     para(
-        f"六个风险控制对照中，Conformal cascade 节省的人工复核最多。CLEAR 相对它的人工复核节省率差为 {interval(pairs['CLEAR', 'Conformal cascade'])}，末级 token 节省率差为 {interval(pairs['CLEAR', 'Conformal cascade'][3:])}。从 CLEAR 换到 Balance，复核节省率提高 {bal['Rev'] - c['Rev']:.2f} pp，末级 token 节省率下降 {c['Tok'] - bal['Tok']:.2f} pp。FinanceBench 上，CLEAR 和 Balance 的复核节省率分别为 {values['FinanceBench', 'CLEAR']['Rev']:.2f}% 和 {values['FinanceBench', 'CLEAR-Balance']['Rev']:.2f}%。"
+        f"主表的风险对照中，Budget-transfer cascade 节省的人工复核最多。CLEAR 相对它的人工复核节省率差为 {interval(pairs['CLEAR', 'Budget-transfer cascade'])}，末级 token 节省率差为 {interval(pairs['CLEAR', 'Budget-transfer cascade'][3:])}。从 CLEAR 换到 Balance，复核节省率提高 {bal['Rev'] - c['Rev']:.2f} pp，末级 token 节省率下降 {c['Tok'] - bal['Tok']:.2f} pp。FinanceBench 上，CLEAR 和 Balance 的复核节省率分别为 {values['FinanceBench', 'CLEAR']['Rev']:.2f}% 和 {values['FinanceBench', 'CLEAR-Balance']['Rev']:.2f}%。"
     )
     para("### Table 1 · 答案质量与节省量")
     para(

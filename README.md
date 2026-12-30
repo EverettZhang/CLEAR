@@ -29,22 +29,38 @@ python -m pip install -r requirements.txt
 
 独立克隆代码仓库时，可用 `--md EXPERIMENT_RESULTS.md` 写入当前目录。`--md` 会覆盖指定的 Markdown 文件。变更复核规则后依次运行 `rebuild` 和 `replay`，只改变汇总或文字时运行 `summarize`。
 
+## 重建论文图表
+
+在 `code/` 下运行 `python run.py replay --workers 9` 后执行以下命令。RouteLLM-BERT 复用 `results/baseline_rows/03/scores.csv`，1D-Vote 从原始采样记录提取获选答案的计算过程。计时使用 Windows 峰值工作集，绘图使用 matplotlib。
+
+```powershell
+.\.venv\Scripts\python.exe -B -X utf8 scripts/diagnostics.py
+.\.venv\Scripts\python.exe -B -X utf8 scripts/diagnostics.py time
+.\.venv\Scripts\python.exe -B -X utf8 ../paper/scripts/render_replay.py
+.\.venv\Scripts\python.exe -B -X utf8 ../paper/scripts/appendix_replay.py
+.\.venv\Scripts\python.exe -B -X utf8 ../paper/scripts/plot_replay.py
+```
+
+CSV 的 `Rev` 对应 RS，`Tok` 对应 TS。`Task masks only` 对应旧版基础 CLEAR。`src/controls.py` 实现新增的四个适配对照和主表使用的 RouteLLM-BERT、二项检验。旧目录 `results/clear_main/` 仅用于逐轮复核。
+
+主表和单行复跑都使用 `src/replay.py` 的评分及抽查规则。`python scripts/replay_main.py --summarize-only` 从已完成的回放导出 `results/paper/rows/01` 至 `09`，去掉 `--summarize-only` 可重跑主表。`python scripts/run_baseline_row.py 08` 单跑 Conformal Abstention。替换行编号为 `01` 1D-Vote、`02` Sampling Repetition、`07` Global-CRC、`08` Conformal Abstention。旧 `results/baseline_rows/` 下的表格不参与汇总，仅使用其中的 `03/scores.csv` 作为路由分数。无放行时 Acc 和 F1 在 CSV 记 `NA`，论文记 `--`，RS 和 TS 仍按实际记录计算。
+
 ## 结果怎么看
 
 | 方法 | 发布准确率 | F1 | 人工复核节省 | 末级 token 节省 | 美元 / 千题 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| CLEAR | 88.79% | 89.06% | 57.38% | 43.71% | 16.743 |
+| CLEAR | 89.25% | 89.51% | 64.41% | 36.95% | 19.234 |
 | CLEAR-Balance | 90.59% | 90.82% | 67.89% | 36.42% | 18.840 |
-| CLEAR-Pro | 89.78% | 89.80% | 60.81% | 60.24% | 11.920 |
+| CLEAR-Pro | 89.77% | 89.80% | 60.81% | 60.24% | 11.920 |
 
 上表取自 `summary.csv` 的 `Overall` 行。准确率和 F1 仅统计已发布答案。Rev. 以整批题为分母，Tok. 以每题都调用末级模型的主答 token 为分母。美元费用包含末级主答和 5 次辅助采样，按[冻结单价](artifacts/grading/prices.json)计算。未发布任何答案时，质量记 `NA`。
 
 | 论文位置 | 文件 | 内容 |
 | --- | --- | --- |
-| RQ1 表 1、表 2 | [summary.csv](results/paper/summary.csv) 和 [by_setting.csv](results/paper/by_setting.csv) | 质量、节省、费用、三项剩余风险和单轮超标率 |
-| RQ2 图 3 | [paired.csv](results/paper/paired.csv) | 完整方法减去对照的百分点差和配对 95% 区间 |
-| RQ3 图 4 | [pruning.csv](results/paper/pruning.csv) 和 [tradeoff.csv](results/paper/tradeoff.csv) | 剪枝动作核对、调用数、τ 与队列实际保留率 |
-| RQ4 图 5 | [sensitivity.csv](results/paper/sensitivity.csv) | 抽查规模、风险目标、邻居数、长度偏好和金融判分 |
+| RQ1 表 2、图 3 | [summary.csv](results/paper/summary.csv) 和 [by_setting.csv](results/paper/by_setting.csv) | 质量、节省、费用、三项剩余风险和单轮超标率 |
+| RQ2 图 4 | [paired.csv](results/paper/paired.csv) | 完整方法减去对照的百分点差和配对 95% 区间 |
+| RQ3 图 5 | [pruning.csv](results/paper/pruning.csv) 和 [tradeoff.csv](results/paper/tradeoff.csv) | 剪枝动作核对、调用数、τ 与队列实际保留率 |
+| RQ4 图 6 | [sweep.csv](results/paper/sweep.csv) 和 [sensitivity.csv](results/paper/sensitivity.csv) | 抽查规模、风险目标、邻居数、长度偏好和金融判分 |
 
 E、A、B 的分母为全部未抽查题，人工处理计零损失。目标分别为 10%、3%、3%。`Any` 统计至少一项超标的轮次占比。HotpotQA 有两组 500 轮的 B 均值略高于目标，分别为 S2 的 CLEAR-Pro 3.006% 和 P1 的 CLEAR-Balance 3.014%。
 
@@ -95,10 +111,10 @@ E、A、B 的分母为全部未抽查题，人工处理计零损失。目标分�
 | Worst-case loss | Envelope CRC，逐题取策略后缀最大损失，再按抽查合计加一检查预算。 |
 | Learn then Test / Pareto test | Exact LTT 按轨道定序检验。Pareto Split 使用前半抽查排序，后半抽查检验。 |
 | Grid penalty | Aldirawi-Grid，有限网格惩罚为 `sqrt(log(3K)/(2n))`。 |
-| Equal risk split / Conformal cascade | CompCRC 对照首尾各分半预算。ConfCascade 首级上限为总预算取整前的 45%，末级用剩余预算。 |
+| Equal risk split / Budget-transfer cascade | CompCRC 对照首尾各分配一半额度。Budget-transfer cascade 首级上限为总整数额度的一半，末级可使用首级未花完的额度。 |
 
 每个任务与设置重新使用种子 2027 的 500 个随机排列，抽查量为默认值时取前 n 题，改变抽查量时复用排列。联合重采样轮次索引 2,000 次，种子 2027999。P2 缺 FinanceBench，每个设置先在其可用任务中等权平均。无发布的质量值记 `NA`，`quality_cells` 给出参与质量平均的组合数。风险、节省和费用始终使用所有可用组合。
 
-`draws/` 下的 NPZ 按实验、设置、任务命名。`main` 和 `controls` 中各方法列顺序为 `Rev Tok USD releases errors E A B Any queue_hits queue_calls F1_sum`。`classes__` 存各类别的预测数、真值数、正确数，分类 F1 由这些合并计数计算。`pruning` 的前三列为逐题比较数、动作变化数、跳过调用数。`grading` 和 `sensitivity` 各列为 `Rev Tok`。`tradeoff.csv` 的实际保留率按队列发布总数计算。
+`draws/` 下的 NPZ 按实验、设置、任务命名。`main` 和 `controls` 中各方法列顺序为 `Rev Tok USD releases errors E A B Any queue_hits queue_calls F1_sum`。`classes__` 存各类别的预测数、真值数、正确数，分类 F1 由这些合并计数计算。`pruning` 的前三列为逐题比较数、动作变化数、跳过调用数。`grading` 和 `sensitivity` 各列为 `Rev Tok Any`。`tradeoff.csv` 的实际保留率按队列发布总数计算。
 
 消融中的 Exact answer match 比较解析后的字符串，保留金融计算状态。Fixed question order 各门共用种子 2026 的固定次序。No budget reservation 放开首轮上限。Fixed stopping point 按固定预测累计量停止。Random 和 Cheapest 使用与 Pro 相同的未抽查调用数。抽查量和邻居数的倍数向下取整。长度偏好系数取 0、1、2，τ 取 0.50、0.60、0.70、0.80、0.90、0.95、1.00。
