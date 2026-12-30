@@ -32,8 +32,8 @@ def timer(t):
     print(','.join(map(str,[t,*np.median(values,axis=0)*1000, info.peak/2**20])))
 
 
-def diagnostics():
-    D=read_draws();aggregate(D);comp=EXTRA[0]; rng=np.random.default_rng(2027999); boot=rng.integers(0,500,(2000,500))
+def diagnostics(main_only=False):
+    D=read_draws(main_only=main_only);aggregate(D,main_only=main_only);comp=EXTRA[0]; rng=np.random.default_rng(2027999); boot=rng.integers(0,500,(2000,500))
     calls=[['setting','task','method','late_calls','USD','low','mid','high']];inc=[['setting','task','risk','sweeps','reversals','rebound']];group=defaultdict(lambda:np.zeros(5));near=[['setting','task','method','risk','mean','lo','hi','any']]
     for (s,t),cell in D.items():
         x,g,_=inputs(s,t);ix=np.arange(x.N);n=TASKS[t][1];pair,prompt=SETTINGS[s]
@@ -96,6 +96,14 @@ def diagnostics():
         for m in METHODS:
             delta=(pool(subset,m)-pool(subset,comp))[:,:2];v=delta[boot].mean(1);sets.append([s,m,*np.column_stack([delta.mean(0),*np.percentile(v,[2.5,97.5],axis=0)]).ravel()])
     write('settings.csv',sets)
+    if main_only:
+        paired=[['method','control','dRev','Rev_low','Rev_high','dTok','Tok_low','Tok_high']]
+        for m in METHODS:
+            delta=(pool(D,m)-pool(D,comp))[:,:2]
+            lo,hi=np.percentile(delta[boot].mean(1),[2.5,97.5],axis=0)
+            paired.append([m,comp,*np.column_stack([delta.mean(0),lo,hi]).ravel()])
+        write('paired.csv',paired)
+        return
     sens=[['method','factor','scale','Rev','Tok','dRev','dTok','Any']]
     for m in METHODS:
         base=pool(D,m).mean(0)
