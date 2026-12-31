@@ -4,14 +4,14 @@ from tempfile import TemporaryDirectory
 from pathlib import Path
 
 import _env
-from src.replay import PAPER, replay
+from src.replay import PAPER, WORKERS, replay
 from src.report import aggregate, read_draws
 from run_baseline_row import NAMES, export_row
 
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--workers',type=int,default=6)
+    ap.add_argument('--workers',type=int,default=WORKERS)
     ap.add_argument('--smoke',action='store_true')
     ap.add_argument('--summarize-only',action='store_true')
     args=ap.parse_args()

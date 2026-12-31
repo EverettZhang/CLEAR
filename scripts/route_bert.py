@@ -43,7 +43,7 @@ if args.smoke:
     print("five tasks", batched, "max difference vs single", abs(batched - single).max())
     np.testing.assert_allclose(batched, single, atol=1e-5)
 else:
-    out = root / "results/baseline_rows/03"
+    out = root / "artifacts/route_bert"
     out.mkdir(parents=True, exist_ok=True)
     rows.sort(key=lambda r: len(r[2]))
     start = perf_counter()

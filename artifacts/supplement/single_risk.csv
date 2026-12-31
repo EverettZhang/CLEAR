@@ -1,0 +1,9 @@
+limit,method,RS,TS,E,active
+10%,Learn then Test,11.78,84.14,0.73,20/24
+10%,CRC (envelope),59.49,35.07,5.56,24/24
+10%,Budget transfer,65.11,26.79,8.46,24/24
+10%,CLEAR,70.57,48.22,8.37,24/24
+15%,Learn then Test,38.15,72.61,3.63,23/24
+15%,CRC (envelope),73.78,27.50,8.72,24/24
+15%,Budget transfer,77.47,34.13,11.93,24/24
+15%,CLEAR,78.84,64.85,11.78,24/24

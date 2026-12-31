@@ -5,7 +5,7 @@ import csv
 import _env
 import numpy as np
 from src.controls import MAIN_CONTROLS
-from src.replay import JOBS, MET, PAPER, TASKS, evaluate
+from src.replay import DRAWS, JOBS, MET, PAPER, TASKS, audit_permutations, evaluate
 from src.report import pool
 
 NAMES = {f'{j:02}': name for j,name in enumerate(MAIN_CONTROLS,1)}
@@ -38,11 +38,10 @@ def main():
     ap.add_argument('--strong-share',type=float,default=.50)
     args=ap.parse_args()
     name=NAMES[args.row]
-    draws=2 if args.smoke else 500
+    draws=2 if args.smoke else DRAWS
     cells={}
     for s,t in JOBS:
-        rng=np.random.default_rng(2027)
-        perms=[rng.permutation(TASKS[t][0]) for _ in range(draws)]
+        perms=audit_permutations(t, draws)
         cells[s,t]=evaluate(s,t,'controls',perms,only=name,strong_share=args.strong_share)
     print(name,len(cells),'pairs, draws per pair',draws,flush=True)
     if not args.smoke:

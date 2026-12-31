@@ -20,11 +20,21 @@ from .scheduler import (
 )
 from .scoring import CLASSES, FIN, TASKS, span
 
-PAPER = Path(__file__).resolve().parents[1] / "results/paper"
+AUDIT_SEED = 2029
+DRAWS = 500
+WORKERS = 9
+SUITES = ("main", "controls", "sensitivity", "grading")
+PAPER = Path(__file__).resolve().parents[1] / "results" / f"rq1_{AUDIT_SEED}"
 JOBS = [(s, t) for s in SETTINGS for t in TASKS if (s, t) != ("P2", "FinanceBench")]
 TAUS = (0.50, 0.60, 0.70, 0.80, 0.90, 0.95, 1.0)
 METHODS = ("CLEAR", "CLEAR-Balance", "CLEAR-Pro")
 MET = "Rev Tok USD releases errors E A B Any queue_hits queue_calls F1_sum".split()
+
+
+def audit_permutations(task, draws=DRAWS):
+    """Reset per task and setting so all methods share the same audit prefixes."""
+    rng = np.random.default_rng(AUDIT_SEED)
+    return [rng.permutation(TASKS[task][0]) for _ in range(draws)]
 
 
 def f1_scores(x):
@@ -165,7 +175,7 @@ def methods(x, gap, grid, perms, n, save, log):
     ]
     exact = Grid(x, equiv="string")
     b = budget(n)
-    rand = np.random.default_rng(2027)
+    rand = np.random.default_rng(2027)  # Random, same calls: independent queue order.
     k0 = int(np.ceil(np.sqrt(n)))
     for d, perm in enumerate(perms):
         S = perm[:n]
@@ -249,15 +259,14 @@ def methods(x, gap, grid, perms, n, save, log):
 
 def run_job(job):
     setting, task, suite, draws, folder = job
-    rng = np.random.default_rng(2027)
-    perms = [rng.permutation(TASKS[task][0]) for _ in range(draws)]
+    perms = audit_permutations(task, draws)
     run = sensitivity if suite in ("grading", "sensitivity") else evaluate
     data = run(setting, task, suite, perms)
     np.savez_compressed(folder / f"{suite}__{setting}__{task}.npz", **data)
     return suite, setting, task
 
 
-def replay(folder, workers, draws=500, suites=("main", "controls", "sensitivity", "grading")):
+def replay(folder, workers=WORKERS, draws=DRAWS, suites=SUITES):
     folder.mkdir(parents=True, exist_ok=True)
     jobs = [
         (s, t, suite, draws, folder)
@@ -265,6 +274,7 @@ def replay(folder, workers, draws=500, suites=("main", "controls", "sensitivity"
         for s, t in JOBS
         if suite != "grading" or t in FIN
     ]
+    print(f"Audit seed {AUDIT_SEED}, {draws} draws, {workers} workers, {len(jobs)} jobs", flush=True)
     start = perf_counter()
     with ProcessPoolExecutor(workers) as pool:
         for i, future in enumerate(as_completed([pool.submit(run_job, j) for j in jobs]), 1):

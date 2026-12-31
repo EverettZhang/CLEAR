@@ -1,12 +1,14 @@
 """Aggregate the paper replay. All intervals resample paired draw indices jointly."""
 
 import csv
+from os.path import relpath
+from pathlib import Path
 
 import numpy as np
 
 from .answers import SETTINGS
 from .controls import PUBLISHED, EXTRA
-from .replay import JOBS, MET, METHODS, PAPER, TAUS
+from .replay import AUDIT_SEED, DRAWS, JOBS, MET, METHODS, PAPER, TAUS
 from .scoring import FIN, TASKS
 
 GROUPS = {
@@ -56,6 +58,11 @@ PANELS = [
 ]
 BASELINES = (*PUBLISHED, *EXTRA)
 REPORT = [*BASELINES, *METHODS, "Local-first", "Task masks only"]
+BOOTSTRAP_SEED = 2027999
+
+
+def bootstrap_indices():
+    return np.random.default_rng(BOOTSTRAP_SEED).integers(0, DRAWS, (2000, DRAWS))
 
 
 def write(name, rows):
@@ -77,7 +84,7 @@ def read_draws(main_only=False):
                 for name, v in ar.items():
                     assert name not in cell and np.isfinite(v).all()
                     if not name.startswith("classes__"):
-                        assert len(v) == 500
+                        assert len(v) == DRAWS
                     cell[name] = v
         for m in REPORT:
             r = cell[m]
@@ -129,7 +136,7 @@ def aggregate(data, main_only=False):
     write("summary.csv", summary)
     if main_only:
         return values
-    draws = np.random.default_rng(2027999).integers(0, 500, (2000, 500))
+    draws = bootstrap_indices()
     paired = [["method", "control", "dRev", "Rev_low", "Rev_high", "dTok", "Tok_low", "Tok_high"]]
     pairs = {}
     for method, controls in GROUPS.items():
@@ -146,7 +153,7 @@ def aggregate(data, main_only=False):
     for (s, t), cell in data.items():
         checks.append([s, t, *cell["pruning"][:, :3].sum(0).astype(int)])
     pruning = np.sum([r[2:] for r in checks[1:]], axis=0)
-    assert pruning[0] == 500 * sum(TASKS[t][0] - TASKS[t][1] for s, t in JOBS) and pruning[1] == 0
+    assert pruning[0] == DRAWS * sum(TASKS[t][0] - TASKS[t][1] for s, t in JOBS) and pruning[1] == 0
     write("pruning.csv", checks + [["All", "All", *pruning]])
     trade = [["method", "tau", "Tok", "Rev", "retained", "queue_releases", "retention_pct"]]
 
@@ -218,7 +225,7 @@ def markdown(data, values, pairs, pruning, trade, sens):
     c, bal, pro, lf = [values["Overall", m] for m in [*METHODS, "Local-first"]]
     para("# CLEAR 正文实验结果记录")
     para(
-        f"在复核判分下，CLEAR、CLEAR-Balance 和 CLEAR-Pro 分别节省 {c['Rev']:.2f}%、{bal['Rev']:.2f}% 和 {pro['Rev']:.2f}% 的人工复核。三者中，Balance 节省的复核最多，Pro 节省的末级主调用 token 最多（{pro['Tok']:.2f}%）。三项风险的总体均值均低于目标。HotpotQA 有两个组合的 B 风险样本均值略高于 3%，见表 2。"
+        f"在复核判分下，CLEAR、CLEAR-Balance 和 CLEAR-Pro 分别节省 {c['Rev']:.2f}%、{bal['Rev']:.2f}% 和 {pro['Rev']:.2f}% 的人工复核。CLEAR-Pro 节省 {pro['Tok']:.2f}% 的末级主调用 token。各任务和设置的风险超标情况见表 2。"
     )
     para("## 本次实验")
     table(
@@ -226,7 +233,7 @@ def markdown(data, values, pairs, pruning, trade, sens):
         [
             [
                 "结果目录或文件",
-                "[汇总](../code/results/paper/summary.csv) · [逐设置](../code/results/paper/by_setting.csv) · [逐轮数据](../code/results/paper/draws/) · [复核缓存](../code/artifacts/reviewed/index.csv)",
+                "[汇总](results/summary.csv) · [逐设置](results/by_setting.csv) · [逐轮数据](results/draws/) · [复核缓存](code/artifacts/reviewed/index.csv)",
             ],
             [
                 "模型与提示词设置",
@@ -242,11 +249,11 @@ def markdown(data, values, pairs, pruning, trade, sens):
             ],
             [
                 "抽样量、重复次数与随机种子",
-                "FinQA 114/1,147，FinanceBench 38/150，HotpotQA 100/1,000，SST-2 87/872，AG News 100/1,000。24 个组合各 500 次无放回抽查，每组重置种子 2027，排序破同分种子 2026。",
+                f"FinQA 114/1,147，FinanceBench 38/150，HotpotQA 100/1,000，SST-2 87/872，AG News 100/1,000。24 个组合各 {DRAWS} 次无放回抽查，每组重置种子 {AUDIT_SEED}，排序破同分种子 2026。",
             ],
             [
                 "配对区间",
-                "同轮各方法共用抽查。对 500 个轮次索引联合有放回重采样 2,000 次，种子 2027999，取 2.5% 和 97.5% 分位。区间仅反映本批数据的抽查波动。",
+                f"同轮各方法共用抽查。对 {DRAWS} 个轮次索引联合有放回重采样 2,000 次，种子 {BOOTSTRAP_SEED}，取 2.5% 和 97.5% 分位。区间仅反映本批数据的抽查波动。",
             ],
             [
                 "E / A / B 风险目标",
@@ -273,7 +280,7 @@ def markdown(data, values, pairs, pruning, trade, sens):
     )
     para("### Table 1 · 答案质量与节省量")
     para(
-        "Acc. 和 F1 只统计发布的答案。Rev. 的分母为全批题目，Tok. 的分母为每题都调用末级模型的主答 token 总数。各路由对照采用本仓库的单次抽查实现，具体对应关系见[复算说明](../code/README.md)。"
+        "Acc. 和 F1 只统计发布的答案。Rev. 的分母为全批题目，Tok. 的分母为每题都调用末级模型的主答 token 总数。各路由对照采用本仓库的单次抽查实现，具体对应关系见[复算说明](code/README.md)。"
     )
     for task in [*TASKS, "Overall"]:
         para("#### " + label(task))
@@ -316,7 +323,7 @@ def markdown(data, values, pairs, pruning, trade, sens):
     para(
         f"在 24 个组合和 3 种方法中，逐组合平均 E、A、B 的最大值分别为 {maxima[0]:.3f}%、{maxima[1]:.3f}% 和 {maxima[2]:.3f}%。单轮仍可能超标，CLEAR 的 Any 为 {c['Any']:.2f}%，Balance 为 {bal['Any']:.2f}%，Pro 为 {pro['Any']:.2f}%。"
     )
-    boot = np.random.default_rng(2027999).integers(0, 500, (2000, 500))
+    boot = bootstrap_indices()
     exceptions = []
     for (s, t), cell in data.items():
         for m in METHODS:
@@ -337,7 +344,7 @@ def markdown(data, values, pairs, pruning, trade, sens):
         f"CLEAR 相对 Single policy only 的 ΔRev. 为 {interval(pairs['CLEAR', 'Single policy only'])}。要求答案文本完全一致仅减少 {pairs['CLEAR', 'Exact answer match'][0]:.3f} pp 的复核节省率。完整方法相对关闭恢复的 ΔRev. 为 {interval(pairs['CLEAR', 'No recovery'])}。两项消融涉及的题目可以重叠，差值不能相加。"
     )
     para(
-        "**Figure 3 · 配对消融**　各组完整方法减该行对照。正值表示完整方法多节省，单位为百分点（pp）。区间取自[配对结果](../code/results/paper/paired.csv)。"
+        "**Figure 4 · 配对消融**　各组完整方法减该行对照。正值表示完整方法多节省，单位为百分点（pp）。区间取自[配对结果](results/paired.csv)。"
     )
     for m, labels in GROUPS.items():
         para("### " + m)
@@ -370,7 +377,7 @@ def markdown(data, values, pairs, pruning, trade, sens):
         f"在 {pruning[0]:,} 次未抽查题决策中，剪枝省去 {pruning[2]:,} 次末级调用，最终动作改变 {pruning[1]:,} 次。相对处理完整队列的 Local-first，Pro 在 τ = 0.90 时多省 {pro['Tok'] - lf['Tok']:.2f} pp 的末级 token，人工复核节省率降低 {lf['Rev'] - pro['Rev']:.2f} pp。"
     )
     para(
-        "**Figure 4 · 人工复核与 token 成本的权衡**　所有 τ 共用相同的抽查和排序。实际保留率合并全部轮次和组合的队列发布计数，包含调用后由 L1 放行的本地答案，排除首轮和 L0 的发布。固定对照不设 τ。"
+        "**Figure 5 · 人工复核与 token 成本的权衡**　所有 τ 共用相同的抽查和排序。实际保留率合并全部轮次和组合的队列发布计数，包含调用后由 L1 放行的本地答案，排除首轮和 L0 的发布。固定对照不设 τ。"
     )
     table(
         ["方法", "τ", "Tok. (%)", "Rev. (%)", "实际保留率 (%)"],
@@ -394,7 +401,7 @@ def markdown(data, values, pairs, pruning, trade, sens):
         f"抽查量减半后，三种方法的复核节省率下降 {min(-r[6] for r in half):.2f} 至 {max(-r[6] for r in half):.2f} pp，末级 token 节省率提高 {min(r[7] for r in half):.2f} 至 {max(r[7] for r in half):.2f} pp。抽查题本身也需要人工，所以扩大抽查会缩小可自动发布的题目范围。"
     )
     para(
-        "**Figure 5 · 敏感性分析**　每次只改变一个因素。抽查规模使用同一排列的前缀，n₀ 和 k₀ 的倍数向下取整，k₀ = ceil(√n₀)。长度因子为 1 + λℓ/平均长度，Off、Default、Strong 对应 λ = 0、1、2。Δ 为当前值减相同任务范围的参考值。"
+        "**Figure 6 · 敏感性分析**　每次只改变一个因素。抽查规模使用同一排列的前缀，n₀ 和 k₀ 的倍数向下取整，k₀ = ceil(√n₀)。长度因子为 1 + λℓ/平均长度，Off、Default、Strong 对应 λ = 0、1、2。Δ 为当前值减相同任务范围的参考值。"
     )
     for panel, _, levels in PANELS:
         para("### " + panel)
@@ -424,11 +431,16 @@ def markdown(data, values, pairs, pruning, trade, sens):
     return "\n".join(lines)
 
 
-def summarize(md=None):
-    data = read_draws()
+def summarize(md=None, data=None):
+    if data is None:
+        data = read_draws()
     results = aggregate(data)
     if md:
-        md.write_text(markdown(data, *results), encoding="utf8", newline="\n")
+        text = markdown(data, *results)
+        for key, target in (("results", PAPER), ("code", PAPER.parents[1])):
+            base = Path(relpath(target, md.parent)).as_posix()
+            text = text.replace(f"]({key}/", f"]({base}/")
+        md.write_text(text, encoding="utf8", newline="\n")
         print("Markdown", md)
     print("Method          Acc.     F1     Rev.    Tok.   USD/1k")
     for method in METHODS:

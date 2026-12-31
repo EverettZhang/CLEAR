@@ -15,6 +15,8 @@ __pycache__/
 /data/
 /results/*
 !/results/paper/
+!/results/rq1_2029/
+/results/rq1_2029/rendered/
 /reports/
 /runtime/
 /ops-local/

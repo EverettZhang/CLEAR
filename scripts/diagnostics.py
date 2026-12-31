@@ -1,5 +1,6 @@
 """Rebuild numerical appendix diagnostics from paired draws and frozen outputs."""
-import _env
+if not __package__:
+    import _env
 import csv, sys, subprocess, ctypes
 from time import perf_counter
 from collections import defaultdict
@@ -9,19 +10,19 @@ from src.scoring import CLASSES, FIN
 from src.core import Grid, budget, CAPS, Window
 from src.local import LocalRouter
 from src.scheduler import pro
-from src.replay import PAPER, TASKS, JOBS, METHODS, TAUS
-from src.report import read_draws, pool, write, REPORT, aggregate
+from src.replay import DRAWS, PAPER, TASKS, METHODS, TAUS, audit_permutations
+from src.report import pool, write, REPORT, bootstrap_indices
 from src.controls import SHARES, EXTRA
 from tools.cache import read, PAIRS
 
 
 def timer(t):
     x,g,_=inputs('P0',t); grid=Grid(x); loc=LocalRouter(x,g); n=TASKS[t][1];b=budget(n)
-    rng=np.random.default_rng(2027);values=[]
+    values=[]
     with np.load(PAPER/'draws'/f'main__P0__{t}.npz') as f:
         ref=[f['actions__'+m] for m in METHODS]
-    for d in range(500):
-        s=rng.permutation(x.N)[:n];a=perf_counter();w=Window(grid,s,b);c=perf_counter();base=w.pass2();e=perf_counter()
+    for d, perm in enumerate(audit_permutations(t)):
+        s=perm[:n];a=perf_counter();w=Window(grid,s,b);c=perf_counter();base=w.pass2();e=perf_counter()
         win=loc.window(s,b,loc.grid.counts(s));p=perf_counter();full=loc.run_window(s,win);q=perf_counter();stopped=pro(loc,s,full);r=perf_counter();bal=loc.run_window(s,win,loc.balance_gates(n));z=perf_counter()
         values.append([c-a,e-c,e-a,p-e+z-r,q-p,r-q,r-e])
         assert all(np.array_equal(action.action,v[d]) for action,v in zip((base,bal,stopped),ref))
@@ -32,8 +33,9 @@ def timer(t):
     print(','.join(map(str,[t,*np.median(values,axis=0)*1000, info.peak/2**20])))
 
 
-def diagnostics(main_only=False):
-    D=read_draws(main_only=main_only);aggregate(D,main_only=main_only);comp=EXTRA[0]; rng=np.random.default_rng(2027999); boot=rng.integers(0,500,(2000,500))
+def diagnostics(D):
+    comp = EXTRA[0]
+    boot = bootstrap_indices()
     calls=[['setting','task','method','late_calls','USD','low','mid','high']];inc=[['setting','task','risk','sweeps','reversals','rebound']];group=defaultdict(lambda:np.zeros(5));near=[['setting','task','method','risk','mean','lo','hi','any']]
     for (s,t),cell in D.items():
         x,g,_=inputs(s,t);ix=np.arange(x.N);n=TASKS[t][1];pair,prompt=SETTINGS[s]
@@ -57,7 +59,7 @@ def diagnostics(main_only=False):
             if t=='HotpotQA': groups={'Hotpot A':x.g[:,1]>0,'Hotpot B':x.g[:,2]>0,'Hotpot neither':~x.g[:,1:].any(1)}
             if t=='AGNews':groups={c:x.gold==c for c in CLASSES[t]}
             for label,mask in groups.items():
-                group[m,label]+=(500*x.N,500*mask.sum(),(a[:,mask]!=0).sum(),err[:,mask].sum(),500*(x.N-n))
+                group[m,label]+=(DRAWS*x.N,DRAWS*mask.sum(),(a[:,mask]!=0).sum(),err[:,mask].sum(),DRAWS*(x.N-n))
         # Hold other thresholds fixed and lower the first threshold across all score levels.
         grid=Grid(x);cuts=np.unique(grid.cuts[:,1:],axis=0); curves=[]
         for threshold in [np.inf,1,.8,.6,.4,.2,0]:
@@ -96,14 +98,6 @@ def diagnostics(main_only=False):
         for m in METHODS:
             delta=(pool(subset,m)-pool(subset,comp))[:,:2];v=delta[boot].mean(1);sets.append([s,m,*np.column_stack([delta.mean(0),*np.percentile(v,[2.5,97.5],axis=0)]).ravel()])
     write('settings.csv',sets)
-    if main_only:
-        paired=[['method','control','dRev','Rev_low','Rev_high','dTok','Tok_low','Tok_high']]
-        for m in METHODS:
-            delta=(pool(D,m)-pool(D,comp))[:,:2]
-            lo,hi=np.percentile(delta[boot].mean(1),[2.5,97.5],axis=0)
-            paired.append([m,comp,*np.column_stack([delta.mean(0),lo,hi]).ravel()])
-        write('paired.csv',paired)
-        return
     sens=[['method','factor','scale','Rev','Tok','dRev','dTok','Any']]
     for m in METHODS:
         base=pool(D,m).mean(0)
@@ -118,11 +112,21 @@ def diagnostics(main_only=False):
     write('sweep.csv',sens)
     print('Saved',len(sens)-1,'sensitivity rows',len(calls)-1,'accounting rows')
 
-if __name__=='__main__':
-    if len(sys.argv)==1: diagnostics()
-    elif sys.argv[1]=='time':
-        with (PAPER/'timing.csv').open('w',encoding='utf8') as f:
-            print('task,pass1,pass2,base,bal,pruned_recovery,forecast_stop,pro,peak',file=f)
-            for task in TASKS:
-                line=subprocess.check_output([sys.executable,'-B','-X','utf8',__file__,task],text=True).strip();print(line,flush=True);print(line,file=f,flush=True)
-    else:timer(sys.argv[1])
+
+def timing():
+    lines = ['task,pass1,pass2,base,bal,pruned_recovery,forecast_stop,pro,peak']
+    for task in TASKS:
+        line = subprocess.check_output([sys.executable, '-B', '-X', 'utf8', __file__, task], text=True).strip()
+        print(line, flush=True)
+        lines.append(line)
+    (PAPER / 'timing.csv').write_text('\n'.join(lines) + '\n', encoding='utf8')
+
+
+if __name__ == '__main__':
+    if len(sys.argv) == 1:
+        from run import main
+        main(['summarize'])
+    elif sys.argv[1] == 'time':
+        timing()
+    else:
+        timer(sys.argv[1])

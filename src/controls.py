@@ -125,7 +125,7 @@ def control_draws(x, setting, grid, n, perms, save, only=None, strong_share=.50)
     levels = np.r_[np.arange(6)/5, np.inf]
     rules = {}
     if "RouteLLM-BERT" in selected:
-        rules["RouteLLM-BERT"] = route_bert(x, OUT.parents[1]/"results/baseline_rows/03", strong_share)
+        rules["RouteLLM-BERT"] = route_bert(x, OUT.parent / "route_bert", strong_share)
     if "Learn then Test" in selected:
         rules["Learn then Test"] = ltt(x, n)
     if "Global-CRC" in selected:
